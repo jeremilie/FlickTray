@@ -1,3 +1,7 @@
+# v1.1.1 · From Downloads to Project
+
+The new 60 fps walkthrough shows how to open Downloads, shake two selected files into FlickTray, open Project and drag each file into the destination. The macOS and Windows applications are unchanged from v1.1.0.
+
 # v1.1.0 · Shared Rust tray controls
 
 The two builds now share gesture recognition, panel geometry and click targets in Rust. Windows also uses Rust for drawing and pointer input. The tray keeps the same gestures, sizing, four visible rows and copy behavior.

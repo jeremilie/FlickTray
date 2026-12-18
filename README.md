@@ -1,6 +1,6 @@
 # With rust · FlickTray
 
-Shake a file while dragging to open a floating tray, collect files from different folders, then drop them together.
+Shake files while dragging to keep them in a floating tray as you switch folders.
 
 [![Illustrated demo of shaking files, collecting them in FlickTray and dropping the pair into a folder](docs/demo.webp)](docs/demo.mp4)
 
@@ -19,10 +19,10 @@ The tray starts hidden. Look for its icon in the menu bar or notification area. 
 
 ## Try it with two files
 
-| 1 · Shake | 2 · Collect | 3 · Drop |
+| 1 · Open Downloads | 2 · Shake and collect | 3 · Open Project |
 | --- | --- | --- |
-| ![File held over the drop zone](docs/shake.png) | ![Brief and cover in the tray](docs/collect.png) | ![Both items going into Project](docs/drop.png) |
-| Select Brief.pdf and Cover.png. Shake them left, right and left again while dragging. | Release over the tray. Both files appear together. | Grab **Drag all** and drop it onto the Project folder to copy both files. |
+| ![Two files selected in Downloads](docs/shake.png) | ![Brief and cover in the tray](docs/collect.png) | ![Both files in the Project folder](docs/drop.png) |
+| Open Downloads and select Brief.pdf and Cover.png. | Shake the selection left, right and left again. Release over FlickTray. | Open Project and drag each file from its tray row into the folder. |
 
 The pictures illustrate the workflow. [Open the walkthrough source](docs/index.html) to run the step-by-step demo locally in a browser.
 
