@@ -2,9 +2,9 @@
 
 Shake files while dragging to keep them in a floating tray as you switch folders.
 
-[![Illustrated demo of shaking files, collecting them in FlickTray and dropping the pair into a folder](docs/demo.webp)](docs/demo.mp4)
+[![Illustrated demo of shaking files, collecting them in FlickTray and dropping the pair into a folder](docs/demo.webp)](https://jeremilie.github.io/FlickTray/)
 
-[Watch the 60 fps demo](https://github.com/jeremilie/FlickTray/releases/latest/download/FlickTray-60fps.mp4)
+[Watch the 60 fps demo](https://jeremilie.github.io/FlickTray/)
 
 [**Download for macOS**](https://github.com/jeremilie/FlickTray/releases/latest/download/FlickTray-macOS-arm64.zip) · [**Download for Windows**](https://github.com/jeremilie/FlickTray/releases/latest/download/FlickTray-Windows-x64.zip) · [Release notes](CHANGELOG.md)
 
@@ -24,7 +24,7 @@ The tray starts hidden. Look for its icon in the menu bar or notification area. 
 | ![Two files selected in Downloads](docs/shake.png) | ![Brief and cover in the tray](docs/collect.png) | ![Both files in the Project folder](docs/drop.png) |
 | Open Downloads and select Brief.pdf and Cover.png. | Shake the selection left, right and left again. Release over FlickTray. | Open Project and drag each file from its tray row into the folder. |
 
-The pictures illustrate the workflow. [Open the walkthrough source](docs/index.html) to run the step-by-step demo locally in a browser.
+The pictures illustrate the workflow. [Play the walkthrough](https://jeremilie.github.io/FlickTray/) and use the buttons to jump between folders.
 
 - Drag a single row to copy just that item. Cancel a drag to keep the item in the tray.
 - Scroll past four items using the indicator on the right to track your position.
