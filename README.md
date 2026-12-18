@@ -2,11 +2,20 @@
 
 Shake files while dragging to keep them in a floating tray as you switch folders.
 
-[![Illustrated demo of shaking files, collecting them in FlickTray and dropping the pair into a folder](docs/demo.webp)](https://jeremilie.github.io/FlickTray/)
-
-[Watch the 60 fps demo](https://jeremilie.github.io/FlickTray/)
-
 [**Download for macOS**](https://github.com/jeremilie/FlickTray/releases/latest/download/FlickTray-macOS-arm64.zip) · [**Download for Windows**](https://github.com/jeremilie/FlickTray/releases/latest/download/FlickTray-Windows-x64.zip) · [Release notes](CHANGELOG.md)
+
+## Try it with two files
+
+| 1 · Open Downloads | 2 · Shake and collect | 3 · Open Project |
+| --- | --- | --- |
+| ![Two files selected in Downloads](docs/shake.png) | ![Brief and cover in the tray](docs/collect.png) | ![Both files in the Project folder](docs/drop.png) |
+| Open Downloads and select Brief.pdf and Cover.png. | Shake the selection left, right and left again. Release over FlickTray. | Open Project and drag each file from its tray row into the folder. |
+
+[View full-size examples](https://jeremilie.github.io/FlickTray/)
+
+- Drag a single row to copy just that item. Cancel a drag to keep the item in the tray.
+- Scroll past four items using the indicator on the right to track your position.
+- Close with **×** to forget the collection. The next shake starts fresh. The original files stay on disk.
 
 ## Get started
 
@@ -26,19 +35,6 @@ Click **Actions** in the header for the whole tray or right-click one row. **Cop
 **Create ZIP** writes an archive into the chosen folder. Select a destination outside the folders being compressed. **Convert to PNG** and **Convert to JPEG** export still images. For a mixed collection, right-click an individual image. Exports leave source files and tray entries intact. Previews depend on local thumbnail support, with file icons as a fallback.
 
 Mac users can also choose **Quick Look**, **Show in Finder**, **Share** or **AirDrop**. On Windows, right-click a single row for Explorer actions. Available sharing options depend on the system.
-
-## Try it with two files
-
-| 1 · Open Downloads | 2 · Shake and collect | 3 · Open Project |
-| --- | --- | --- |
-| ![Two files selected in Downloads](docs/shake.png) | ![Brief and cover in the tray](docs/collect.png) | ![Both files in the Project folder](docs/drop.png) |
-| Open Downloads and select Brief.pdf and Cover.png. | Shake the selection left, right and left again. Release over FlickTray. | Open Project and drag each file from its tray row into the folder. |
-
-The pictures illustrate the workflow. [Play the walkthrough](https://jeremilie.github.io/FlickTray/) and use the buttons to jump between folders.
-
-- Drag a single row to copy just that item. Cancel a drag to keep the item in the tray.
-- Scroll past four items using the indicator on the right to track your position.
-- Close with **×** to forget the collection. The next shake starts fresh. The original files stay on disk.
 
 ## Build from source
 

@@ -4,20 +4,22 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>FlickTray · With rust</title>
 <style>
-body{margin:0;min-height:100vh;display:grid;place-items:center;background:#e9f5ff;color:#09306b;font:16px system-ui}
-main{width:min(94vw,1200px)}video{display:block;width:100%;border-radius:22px;box-shadow:0 18px 60px #194e962a}
-nav{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:22px 0}
-button{border:0;background:white;color:inherit;font:inherit;padding:9px 18px;border-radius:30px;cursor:pointer}
-button:hover,button:focus-visible{background:#175ce0;color:white}a{color:inherit;margin-left:auto}
+body{margin:0;background:linear-gradient(#e3f3ff,#fff 85%);color:#0b255c;font:18px/1.5 system-ui}
+main{width:min(90vw,920px);margin:3rem auto}
+header{display:flex;align-items:center;gap:.7rem;font-weight:650}a{color:#1955bf}
+header a{margin-left:auto;font-weight:450}h1{font-size:clamp(32px,5vw,58px);letter-spacing:-.045em;line-height:1.1;margin-bottom:1rem}
+h2{margin:2.6rem 0 .4rem;letter-spacing:-.03em;font-size:1.4rem}
+p{margin:0 0 1rem}section img{width:100%;height:auto;border-radius:20px;box-shadow:0 14px 35px #1339871c}
 </style>
 <main>
-<video controls muted playsinline preload="auto" src="demo.mp4" aria-label="Shake selected files, collect them in FlickTray and drop them into Project"></video>
-<nav><button onclick="play()">Replay</button><button onclick="seek(2.72)">1 Downloads</button><button onclick="seek(5.1)">2 FlickTray</button><button onclick="seek(8.75)">3 Drop</button><button onclick="seek(12.7)">4 Project</button><a href="https://github.com/jeremilie/FlickTray">GitHub ↗</a></nav>
+<header><img src="icon.png" alt="" width="48" height="48">FlickTray · With rust<a href="https://github.com/jeremilie/FlickTray">GitHub</a></header>
+<h1>From Downloads to Project</h1>
+<p>Keep files handy while you switch folders. <a href="https://github.com/jeremilie/FlickTray/releases/latest">Get FlickTray</a></p>
+<section><h2>1. Select your files</h2><p>Open Downloads and select Brief.pdf and Cover.png.</p>
+<img src="shake.png" width="1280" height="720" alt="Two files selected in Downloads"></section>
+<section><h2>2. Shake to open the tray</h2><p>While dragging, move left, right and left again. Release over FlickTray.</p>
+<img src="collect.png" loading="lazy" width="1280" height="720" alt="Both files in the floating tray"></section>
+<section><h2>3. Open Project</h2><p>Drag each row into Project to copy the files. To move the originals, choose <strong>Actions → Move to Folder</strong> and select Project.</p>
+<img src="drop.png" loading="lazy" width="1280" height="720" alt="Brief.pdf and Cover.png in Project"></section>
 </main>
-<script>
-const video=document.querySelector('video');
-function seek(seconds){video.pause();video.currentTime=seconds}
-function play(){video.currentTime=0;video.play().catch(()=>{})}
-if(!matchMedia('(prefers-reduced-motion: reduce)').matches)play();
-</script>
 </html>
