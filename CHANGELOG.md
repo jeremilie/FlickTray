@@ -1,3 +1,8 @@
+# v1.0.1 · Windows build fix
+
+The Windows build now links the synchronization library explicitly when using MinGW. The packaged executables are unchanged.
+
+
 # v1.0.0 · First combined release
 
 - Shake a file in Finder or Explorer to open a temporary shelf.

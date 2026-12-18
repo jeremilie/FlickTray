@@ -1,5 +1,8 @@
 name: Check
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+  pull_request:
 permissions:
   contents: read
 jobs:
@@ -29,4 +32,4 @@ jobs:
         run: |
           cargo build --release --locked --target x86_64-pc-windows-gnu
           windres tray.rc -o target/res.o
-          g++ -std=c++17 -O2 -DUNICODE -D_UNICODE -municode -mwindows -static -s src/window.cpp target/res.o target/x86_64-pc-windows-gnu/release/libflicktray_core.a -lole32 -lshell32 -luuid -lgdi32 -ladvapi32 -luserenv -lws2_32 -lntdll -lbcrypt -o FlickTray.exe
+          g++ -std=c++17 -O2 -DUNICODE -D_UNICODE -municode -mwindows -static -s src/window.cpp target/res.o target/x86_64-pc-windows-gnu/release/libflicktray_core.a -lole32 -lshell32 -luuid -lgdi32 -ladvapi32 -luserenv -lws2_32 -lntdll -lbcrypt -lsynchronization -o FlickTray.exe
