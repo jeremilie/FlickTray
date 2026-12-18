@@ -35,3 +35,7 @@ Rust handles gesture recognition and the temporary file list. The [macOS app](ma
 With the platform prerequisites installed, run `./macos/build.sh` on macOS or `windows\build.cmd` on Windows from the repository root.
 
 See the [contributing guide](CONTRIBUTING.md) or [report a problem](https://github.com/jeremilie/FlickTray/issues/new/choose).
+
+## License
+
+FlickTray is available under the [MIT License](LICENSE). Third-party components retain their own licenses, including the [LLVM license](windows/LLVM-LICENSE.txt).
