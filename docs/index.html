@@ -1,52 +1,23 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>FlickTray · With rust</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#14131a;color:white;font:16px system-ui;display:grid;place-content:center;min-height:100vh}
-main{width:min(100vw,1280px)}#art{position:relative;width:100%;aspect-ratio:2/1;overflow:hidden;container-type:inline-size;background:radial-gradient(ellipse at 78% 35%,#5a4564,transparent 55%),linear-gradient(135deg,#171621,#332839 60%,#16151e)}
-#art:before{content:"";position:absolute;inset:0;background:radial-gradient(#ffffff1a 1px,transparent 1px) 0 0/2cqw 2cqw;mask-image:linear-gradient(90deg,transparent,#000)}
-header,footer,.row,.head,nav,button{display:flex;align-items:center}header{position:absolute;left:5%;top:8%;font-size:2.25cqw;font-weight:700;letter-spacing:-.1cqw;gap:.8cqw}header img{width:4cqw}
-h1{position:absolute;left:5%;top:29%;font-size:8.45cqw;line-height:.96;letter-spacing:-.42cqw;margin:0}em{font-style:normal;color:#ff9969}
-p{position:absolute;left:5%;bottom:10%;font-size:2cqw;letter-spacing:-.06cqw;color:#f3dbce;margin:0}
-#panel{position:absolute;left:55%;top:25%;width:34%;border-radius:2.5cqw;background:linear-gradient(135deg,#ffffff38,#ffffff15),#292338b0;border:1px solid #ffffff60;box-shadow:0 2cqw 4cqw #110c1e60,inset 0 1px #ffffff30;padding:1.4cqw}
-.head{font-weight:650;font-size:1.85cqw;gap:.7cqw;margin:0 .4cqw 1.3cqw}.head img{width:2.6cqw}.x{margin-left:auto;color:#e3d9e8;font-size:2cqw;font-weight:400}
-.row{padding:.85cqw 1cqw;background:#ffffff14;border-radius:1.2cqw;font-size:1.65cqw;gap:1.1cqw;margin:.5cqw 0;font-weight:550}
-small{display:block;color:#e4dbea;font-size:1.25cqw;font-weight:400;margin-top:.15cqw}
-.file{display:grid;place-content:center;background:#ff9865;color:#351c20;font-weight:850;width:3.5cqw;height:4.3cqw;clip-path:polygon(0 0,72% 0,100% 25%,100% 100%,0 100%);border-radius:.45cqw;font-size:1.05cqw}
-.png{background:#90e4ec}.empty{display:grid;place-content:center;border:2px dashed #ffffff70;border-radius:1.35cqw;height:12cqw;font-size:1.9cqw}
-footer{font-size:1.45cqw;justify-content:space-between;margin:.9cqw .4cqw .1cqw;height:3.7cqw;color:#e7dfea}
-b{border-radius:3cqw;background:#4056d8;padding:.8cqw 2cqw;color:white;font-weight:600}
-#drag{position:absolute;top:42%;left:60%;filter:drop-shadow(0 .7cqw 1cqw #09051266);font-size:1.4cqw;font-weight:500;display:grid;justify-items:center;gap:.55cqw}
-#drag .file{width:5.5cqw;height:7cqw;font-size:1.55cqw}
-#cursor{position:absolute;width:3cqw;height:4cqw;filter:drop-shadow(0 .2cqw .25cqw #0006)}
-#folder{position:absolute;top:76%;left:85%;text-align:center;font-size:1.45cqw}#folder div{background:linear-gradient(#9ee1ff,#559fff);border-radius:.6cqw;width:7cqw;height:4.7cqw;margin-bottom:.6cqw;box-shadow:0 -.4cqw #4695c0}#folder div:before{content:"";display:block;width:45%;height:.8cqw;background:#85cfff;transform:translateY(-100%);border-radius:.5cqw .5cqw 0 0}
-nav{padding:18px;gap:8px;flex-wrap:wrap}button,a{font:inherit;color:#fff}button{background:#302c39;border:none;padding:10px 16px;border-radius:24px;cursor:pointer}button[aria-pressed=true]{background:#ff9969;color:#211524}a{margin-left:auto} [hidden]{display:none!important}
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:#e9f5ff;color:#09306b;font:16px system-ui}
+main{width:min(94vw,1200px)}video{display:block;width:100%;border-radius:22px;box-shadow:0 18px 60px #194e962a}
+nav{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:22px 0}
+button{border:0;background:white;color:inherit;font:inherit;padding:9px 18px;border-radius:30px;cursor:pointer}
+button:hover,button:focus-visible{background:#175ce0;color:white}a{color:inherit;margin-left:auto}
 </style>
-<main><section id="art" aria-label="Illustrated FlickTray walkthrough"><header><img alt="" src="icon.png">FlickTray</header>
-<h1>With<br><em>rust</em></h1><p id="label"></p>
-<div id="panel"><div class="head"><img alt="" src="icon.png">FlickTray<span class="x">×</span></div>
-<div class="empty" id="empty">Release to add</div>
-<div id="list"><div class="row"><span class="file">PDF</span><div>Brief.pdf<small>Documents</small></div><span class="x">×</span></div><div class="row"><span class="file png">PNG</span><div>Cover.png<small>Downloads</small></div><span class="x">×</span></div><footer>2 items <b>Drag all ↗</b></footer></div></div>
-<div id="folder"><div></div>Project</div>
-<div id="drag"><span class="file">PDF</span><span id="name">2 items</span></div>
-<svg id="cursor" viewBox="0 0 27 36"><path d="M2 2L24 22H14L20 32L14 35L9 24L2 31Z" stroke="white" stroke-width="2" fill="#17141f"/></svg></section>
-<nav><button onclick="play()">Replay</button><button onclick="show(1.7)">1 Shake</button><button onclick="show(3.2)">2 Collect</button><button onclick="show(5.5)">3 Drop</button><a href="https://github.com/jeremilie/FlickTray">GitHub ↗</a></nav></main>
+<main>
+<video controls muted playsinline preload="auto" src="demo.mp4" aria-label="Shake selected files, collect them in FlickTray and drop them into Project"></video>
+<nav><button onclick="play()">Replay</button><button onclick="seek(1.65)">1 Shake</button><button onclick="seek(3.1)">2 Collect</button><button onclick="seek(5.45)">3 Drop</button><a href="https://github.com/jeremilie/FlickTray">GitHub ↗</a></nav>
+</main>
 <script>
-let timer;const $=id=>document.getElementById(id);
-function show(t){
- clearTimeout(timer);
- const step=t<2.3?1:t<4.5?2:3;
- document.querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',i===step));
- $('label').textContent=['','Shake while dragging.','Collect files in the tray.','Drop them together.'][step];
- $('panel').hidden=t<1.1||t>5.9;$('list').hidden=t<2.3;$('empty').hidden=t>=2.3;
- $('folder').hidden=t<4.5;$('drag').hidden=(t>=2.3&&t<4.5)||t>5.9;
- let u=Math.min(1,Math.max(0,(t-4.5)/1.4));
- let x=t<1.1?69+8*Math.sin(t*14):t<2.3?67:t<4.5?76:76+11*u;
- let y=t<2.3?43:t<4.5?68:68+12*u;
- $('panel').style.top=t>=4.5?'16%':'25%';
- $('drag').style.left=x-4+'%';$('drag').style.top=y-3+'%';
- $('cursor').style.left=x+'%';$('cursor').style.top=y+'%';
- $('folder').style.filter=t>5.9?'brightness(1.35)':'none';
-}
-function play(){let start=performance.now();function frame(){let t=(performance.now()-start)/1000;show(t);if(t<6.7)timer=setTimeout(frame,33)}frame()}
-if(matchMedia('(prefers-reduced-motion: reduce)').matches)show(3);else play()
-</script></html>
+const video=document.querySelector('video');
+function seek(seconds){video.pause();video.currentTime=seconds}
+function play(){video.currentTime=0;video.play().catch(()=>{})}
+if(!matchMedia('(prefers-reduced-motion: reduce)').matches)play();
+</script>
+</html>

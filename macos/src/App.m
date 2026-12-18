@@ -37,9 +37,13 @@ static void icon(NSImage *image, NSRect r) {
 static NSColor *accent(void){return [NSColor colorWithSRGBRed:0.20 green:0.32 blue:0.86 alpha:1];}
 static const NSInteger rows=4;
 static const CGFloat trayWidth=268;
-static CGFloat trayHeight(void){
-    return item_count()?92+44*MIN(item_count(),rows):148;
-}
+typedef struct {double y,length;} Scrollbar;
+extern double trayHeight(void);
+extern Scrollbar tray_scrollbar(int,int);
+extern void tray_counter(int,char*,size_t);
+extern int tray_press(int,double,double);
+extern int tray_scroll(double,bool,double*);
+extern bool hide_empty(bool,bool,double);
 @interface Tray : NSView<NSDraggingSource,NSDraggingDestination>
 @property BOOL hovering, sending;
 @property NSSet<NSString *> *outgoing;
@@ -120,14 +124,13 @@ static CGFloat trayHeight(void){
     }
     if(n>rows){
         // Keep the indicator visible even when the user isn't scrolling.
-        CGFloat trackHeight=44*rows-3;
-        CGFloat thumbHeight=MAX(24,trackHeight*(CGFloat)rows/n);
-        CGFloat progress=(CGFloat)_top/(n-rows);
-        box(NSMakeRect(257,43,5,trackHeight),2.5,[ink colorWithAlphaComponent:0.12]);
-        box(NSMakeRect(257,43+progress*(trackHeight-thumbHeight),5,thumbHeight),2.5,[ink colorWithAlphaComponent:0.55]);
+        Scrollbar bar=tray_scrollbar((int)n,(int)_top);
+        box(NSMakeRect(257,43,5,173),2.5,[ink colorWithAlphaComponent:0.12]);
+        box(NSMakeRect(257,bar.y,5,bar.length),2.5,[ink colorWithAlphaComponent:0.55]);
     }
-    NSString *count=n>rows?[NSString stringWithFormat:@"%ld–%ld of %ld",_top+1,_top+rows,n]:
-        [NSString stringWithFormat:@"%ld %@",n,n==1?@"item":@"items"];
+    char buffer[80]={0};
+    tray_counter((int)_top,buffer,sizeof(buffer));
+    NSString *count=[NSString stringWithUTF8String:buffer];
     label(count,NSMakeRect(16,h-33,116,22),13,NSFontWeightMedium,muted,NO);
     if(n>1){
         box(NSMakeRect(137,h-41,119,30),15,accent());
@@ -135,22 +138,18 @@ static CGFloat trayHeight(void){
     }
 }
 -(void)scrollWheel:(NSEvent *)e{
-    _scroll+=e.hasPreciseScrollingDeltas?e.scrollingDeltaY:44*e.scrollingDeltaY;
-    NSInteger steps=_scroll/44;
-    _scroll-=steps*44; _top-=steps;[self refresh];
+    _top-=tray_scroll(e.scrollingDeltaY,e.hasPreciseScrollingDeltas,&_scroll);
+    [self refresh];
 }
 -(void)mouseDown:(NSEvent *)e{
-    _down=[self convertPoint:e.locationInWindow fromView:nil];_selected=-1;
-    if(_down.y<43){
-        if(_down.x>=228)[self dismiss];
-        else [self.window performWindowDragWithEvent:e];
-    }else if(_down.y>=NSHeight(self.bounds)-41 && _down.x>=137 && item_count()>1)_selected=-2;
-    else if(_down.y>=43 && _down.y<43+44*rows){
-        NSInteger i=_top+(NSInteger)(_down.y-43)/44;
-        if(i>=item_count())return;
-        if(item_count()>rows && _down.x>=249)return;
-        if(_down.x>=(item_count()>rows?219:228)){remove_item(i);[self refresh];}
-        else _selected=i;
+    _down=[self convertPoint:e.locationInWindow fromView:nil];
+    _selected=-1;
+    int action=tray_press((int)_top,_down.x,_down.y);
+    switch(action){
+        case -3: [self dismiss];break;
+        case -4: [self.window performWindowDragWithEvent:e];break;
+        case -5: [self refresh];break;
+        default: _selected=action;
     }
 }
 -(void)draggingSession:(NSDraggingSession *)session willBeginAtPoint:(NSPoint)point{
@@ -210,7 +209,7 @@ static CGFloat trayHeight(void){
 @property NSInteger generation;
 @property BOOL isFile;
 @property BOOL paused;
-@property double releasedAt;
+
 @property NSTimer *timer;
 @end
 @implementation Controller
@@ -296,14 +295,7 @@ static CGFloat trayHeight(void){
 }
 // Allow AppKit to finish delivering a drop after mouse-up.
 -(void)updateVisibility:(BOOL)active time:(double)now{
-    if(active || !_panel.visible || item_count()){
-        _releasedAt=0;
-    }else if(!_releasedAt){
-        _releasedAt=now;
-    }else if(now-_releasedAt>=0.35){
-        [_tray refresh];
-        _releasedAt=0;
-    }
+    if(hide_empty(active,_panel.visible,now))[_tray refresh];
 }
 -(BOOL)validateMenuItem:(NSMenuItem *)item{
     return item.action!=@selector(show:) || item_count()>0;

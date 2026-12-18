@@ -1,3 +1,9 @@
+# v1.1.0 · Shared Rust tray controls
+
+The two builds now share gesture recognition, panel geometry and click targets in Rust. Windows also uses Rust for drawing and pointer input. The tray keeps the same gestures, sizing, four visible rows and copy behavior.
+
+The new illustrated demo runs at 60 fps in 1080p. The source archive includes the Remotion composition. Windows desktop interaction still needs hands-on testing.
+
 # v1.0.1 · Windows build fix
 
 The Windows build now links the synchronization library explicitly when using MinGW. The packaged executables are unchanged.

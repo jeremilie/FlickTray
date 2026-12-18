@@ -2,7 +2,9 @@
 
 Shake a file while dragging to open a floating tray, collect files from different folders, then drop them together.
 
-![Illustrated demo of shaking files, collecting them in FlickTray and dropping the pair into a folder](docs/demo.gif)
+[![Illustrated demo of shaking files, collecting them in FlickTray and dropping the pair into a folder](docs/demo.webp)](docs/demo.mp4)
+
+[Watch the 60 fps demo](https://github.com/jeremilie/FlickTray/releases/latest/download/FlickTray-60fps.mp4)
 
 [**Download for macOS**](https://github.com/jeremilie/FlickTray/releases/latest/download/FlickTray-macOS-arm64.zip) · [**Download for Windows**](https://github.com/jeremilie/FlickTray/releases/latest/download/FlickTray-Windows-x64.zip) · [Release notes](CHANGELOG.md)
 
@@ -20,7 +22,7 @@ The tray starts hidden. Look for its icon in the menu bar or notification area. 
 | 1 · Shake | 2 · Collect | 3 · Drop |
 | --- | --- | --- |
 | ![File held over the drop zone](docs/shake.png) | ![Brief and cover in the tray](docs/collect.png) | ![Both items going into Project](docs/drop.png) |
-| Drag Brief.pdf left, right and left again in under a second. Release over the tray. | Add Cover.png from Downloads using the right-click shortcut. | Grab **Drag all** and drop it onto the Project folder to copy both files. |
+| Select Brief.pdf and Cover.png. Shake them left, right and left again while dragging. | Release over the tray. Both files appear together. | Grab **Drag all** and drop it onto the Project folder to copy both files. |
 
 The pictures illustrate the workflow. [Open the walkthrough source](docs/index.html) to run the step-by-step demo locally in a browser.
 
@@ -30,7 +32,7 @@ The pictures illustrate the workflow. [Open the walkthrough source](docs/index.h
 
 ## Build and contribute
 
-Rust handles gesture recognition and the temporary file list. The [macOS app](macos/README.md) uses AppKit and the [Windows app](windows/README.md) uses Win32 and OLE. Each folder contains its own Rust crate and build script.
+Rust handles the shared shake detector, tray geometry, click targets, file lists and Windows rendering. Keep the shared folder alongside both platform folders when building. The [macOS app](macos/README.md) uses AppKit and the [Windows app](windows/README.md) uses Win32 and OLE. Each folder contains its own Rust crate and build script.
 
 With the platform prerequisites installed, run `./macos/build.sh` on macOS or `windows\build.cmd` on Windows from the repository root.
 

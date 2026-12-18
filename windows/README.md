@@ -15,6 +15,6 @@ Right-click the notification icon to pause detection, manage the Send to shortcu
 
 ## Build from source
 
-Install Rust with the x86_64-pc-windows-gnu target and LLVM-MinGW with its bin folder on PATH. Run build.cmd from the source folder on Windows. The Rust library owns gesture recognition, file entries and scroll position. The Win32 C++ frontend handles drawing, OLE drag and drop, and Explorer integration.
+Install Rust with the x86_64-pc-windows-gnu target and LLVM-MinGW with its bin folder on PATH. Run build.cmd from the source folder on Windows. The Rust library owns gesture recognition, file entries and scroll position. Rust also draws the Win32 interface and processes input. C++ handles startup, OLE drag and drop, and Explorer shortcuts. Keep the shared folder beside windows.
 
 The included binary was cross-compiled on macOS. Rust unit tests ran on the build host. Native Windows interaction testing is pending.
