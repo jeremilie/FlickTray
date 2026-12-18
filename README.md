@@ -30,13 +30,11 @@ The pictures illustrate the workflow. [Play the walkthrough](https://jeremilie.g
 - Scroll past four items using the indicator on the right to track your position.
 - Close with **×** to forget the collection. The next shake starts fresh. The original files stay on disk.
 
-## Build and contribute
+## Build from source
 
 Rust handles the shared shake detector, tray geometry, click targets, file lists and Windows rendering. Keep the shared folder alongside both platform folders when building. The [macOS app](macos/README.md) uses AppKit and the [Windows app](windows/README.md) uses Win32 and OLE. Each folder contains its own Rust crate and build script.
 
 With the platform prerequisites installed, run `./macos/build.sh` on macOS or `windows\build.cmd` on Windows from the repository root.
-
-See the [contributing guide](CONTRIBUTING.md) or [report a problem](https://github.com/jeremilie/FlickTray/issues/new/choose).
 
 ## License
 
