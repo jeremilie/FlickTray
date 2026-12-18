@@ -1,0 +1,32 @@
+name: Check
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo test --locked --manifest-path windows/Cargo.toml
+      - run: cargo fmt --check --manifest-path windows/Cargo.toml
+  macos:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - run: macos/build.sh
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup target add x86_64-pc-windows-gnu
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          install: mingw-w64-ucrt-x86_64-gcc
+          path-type: inherit
+      - shell: msys2 {0}
+        working-directory: windows
+        run: |
+          cargo build --release --locked --target x86_64-pc-windows-gnu
+          windres tray.rc -o target/res.o
+          g++ -std=c++17 -O2 -DUNICODE -D_UNICODE -municode -mwindows -static -s src/window.cpp target/res.o target/x86_64-pc-windows-gnu/release/libflicktray_core.a -lole32 -lshell32 -luuid -lgdi32 -ladvapi32 -luserenv -lws2_32 -lntdll -lbcrypt -o FlickTray.exe

@@ -1,0 +1,8 @@
+[package]
+name = "flicktray"
+version = "1.0.5"
+edition = "2021"
+
+[profile.release]
+lto = true
+strip = true

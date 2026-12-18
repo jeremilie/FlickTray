@@ -1,0 +1,20 @@
+# FlickTray for Windows x64
+
+Extract the ZIP into a folder you plan to keep, then double-click FlickTray.exe. Look for the blue tray icon in the notification area or its hidden icons menu. The main window stays hidden until you need it. The executable is unsigned and targets Windows 10 22H2 and Windows 11 on x64 PCs.
+
+## Collect and drop files
+
+1. Drag a file or folder in File Explorer or on the desktop. Keep the left button down and make a quick left-right-left motion. Vertical shakes work too. Release over the tray.
+2. Alternatively, right-click the selection in Explorer and choose **Send to → FlickTray**. On Windows 11, open **Show more options** first if needed. The first launch creates this shortcut for your account.
+3. Drag a row or **Drag all** into a folder or another app that accepts files. FlickTray requests a copy. A successful drop removes the transferred entries from the tray. A cancelled drop keeps them.
+4. Scroll when there are more than four items. The right edge shows your position. Drag the header to reposition the tray. The × on a row removes one entry. The top × clears the whole tray and hides it. Original files stay on disk.
+
+The tray holds paths in memory. Moving or renaming an original may invalidate the entry. Shake detection uses the starting window and pointer motion, so a quick selection gesture can also open an empty tray. It closes after release. Only filesystem items are supported. The window uses translucency with rounded corners.
+
+Right-click the notification icon to pause detection, manage the Send to shortcut or quit. To remove FlickTray, remove the shortcut from this menu, quit and delete the extracted folder. The preference for the shortcut is stored under HKCU\Software\FlickTray.
+
+## Build from source
+
+Install Rust with the x86_64-pc-windows-gnu target and LLVM-MinGW with its bin folder on PATH. Run build.cmd from the source folder on Windows. The Rust library owns gesture recognition, file entries and scroll position. The Win32 C++ frontend handles drawing, OLE drag and drop, and Explorer integration.
+
+The included binary was cross-compiled on macOS. Rust unit tests ran on the build host. Native Windows interaction testing is pending.
