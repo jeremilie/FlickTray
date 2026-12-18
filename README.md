@@ -17,6 +17,16 @@ Shake files while dragging to keep them in a floating tray as you switch folders
 
 The tray starts hidden. Look for its icon in the menu bar or notification area. The Mac app is locally signed and unnotarized. The Windows build is unsigned and still needs testing on Windows.
 
+## Quick Actions and multiple trays
+
+Shake another file while a tray contains items to open a separate tray. To add to the current collection, drop directly onto it. Drag the header to move a tray. Closing one clears only that tray. No tray history is saved.
+
+Click **Actions** in the header for the whole tray or right-click one row. **Copy to Folder** leaves originals in place. **Move to Folder** relocates the originals after you choose a destination and click Move. These actions skip existing names. Only successful transfers leave the tray. Normal drag-out still requests a copy.
+
+**Create ZIP** writes an archive into the chosen folder. Select a destination outside the folders being compressed. **Convert to PNG** and **Convert to JPEG** export still images. For a mixed collection, right-click an individual image. Exports leave source files and tray entries intact. Previews depend on local thumbnail support, with file icons as a fallback.
+
+Mac users can also choose **Quick Look**, **Show in Finder**, **Share** or **AirDrop**. On Windows, right-click a single row for Explorer actions. Available sharing options depend on the system.
+
 ## Try it with two files
 
 | 1 · Open Downloads | 2 · Shake and collect | 3 · Open Project |

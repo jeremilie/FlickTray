@@ -8,8 +8,18 @@ A compact Liquid Glass file shelf for macOS 26. Open FlickTray from your Applica
 - Drag the title to move the window. The top × clears the collection and closes the tray. The next shake opens an empty tray. A row's × removes that reference. None of these commands delete files.
 - The shelf keeps paths in memory. Moving or renaming originals can invalidate those paths. Quit clears the collection. Shake detection can be paused from the menu bar.
 
+## Quick Actions and multiple trays
+
+Shake another file while a tray contains items to open a separate tray. To add to the current collection, drop directly onto it. Drag the header to move a tray. Closing one clears only that tray. No tray history is saved.
+
+Click **Actions** in the header for the whole tray or right-click one row. **Copy to Folder** leaves originals in place. **Move to Folder** relocates the originals after you choose a destination and click Move. These actions skip existing names. Only successful transfers leave the tray. Normal drag-out still requests a copy.
+
+**Create ZIP** writes an archive into the chosen folder. Select a destination outside the folders being compressed. **Convert to PNG** and **Convert to JPEG** export still images. For a mixed collection, right-click an individual image. Exports leave source files and tray entries intact. Previews depend on local thumbnail support, with file icons as a fallback.
+
+Choose **Quick Look** to preview, **Show in Finder** to reveal, or **Share** and **AirDrop** to send a selection.
+
 ## Build on macOS
 
-Install Rust with Cargo and Xcode command line tools. Run `./build.sh` here. The script tests the Rust code, compiles the Objective-C AppKit bridge and creates a locally signed `target/FlickTray.app`. No third-party crates are needed. Run `target/FlickTray.app/Contents/MacOS/FlickTray --check` from a graphical session to check the panel and private pasteboard import.
+Install Rust with Cargo and Xcode command line tools. Run `./build.sh` here. The script tests the Rust code, compiles the Objective-C AppKit bridge and creates a locally signed `target/FlickTray.app`. The first build downloads the locked Rust dependencies. Keep the shared directory alongside macos. Run `target/FlickTray.app/Contents/MacOS/FlickTray --check` from a graphical session to check the panel and private pasteboard import.
 
 The supplied app was built on Apple silicon for this Mac and is ad hoc signed. It is not notarized for distribution.

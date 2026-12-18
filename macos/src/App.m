@@ -1,14 +1,18 @@
 #import <AppKit/AppKit.h>
 #include <stdbool.h>
+#import <QuickLookThumbnailing/QuickLookThumbnailing.h>
+extern void *new_shelf(void);
+extern void free_shelf(void *);
+extern bool export_files(const char **,size_t,const char *,int,char *,size_t);
 extern bool shake(bool,double,double,double);
-extern bool add_path(const char *);
-extern size_t item_count(void);
-extern const char *item_path(size_t);
-extern void remove_item(size_t);
-extern void clear_items(void);
+extern bool add_path(void *,const char *);
+extern size_t item_count(void *);
+extern const char *item_path(void *,size_t);
+extern void remove_item(void *,size_t);
+extern void clear_items(void *);
 
-static NSString *pathAt(NSUInteger i) {
-    const char *p=item_path(i);
+static NSString *pathAt(void *s,NSUInteger i) {
+    const char *p=item_path(s,i);
     return p ? [NSFileManager.defaultManager stringWithFileSystemRepresentation:p length:strlen(p)] : nil;
 }
 static NSArray<NSURL *> *files(NSPasteboard *pb) {
@@ -38,14 +42,58 @@ static NSColor *accent(void){return [NSColor colorWithSRGBRed:0.20 green:0.32 bl
 static const NSInteger rows=4;
 static const CGFloat trayWidth=268;
 typedef struct {double y,length;} Scrollbar;
-extern double trayHeight(void);
+extern double shelf_height(void *);
 extern Scrollbar tray_scrollbar(int,int);
-extern void tray_counter(int,char*,size_t);
-extern int tray_press(int,double,double);
+extern void tray_counter(void *,int,char*,size_t);
+extern int tray_press(void *,int,double,double);
 extern int tray_scroll(double,bool,double*);
-extern bool hide_empty(bool,bool,double);
+extern bool hide_empty(void *,bool,bool,double);
+static void transferFiles(NSArray<NSURL *> *urls,NSURL *folder,BOOL moving,NSMutableSet *done,NSMutableArray *errors){
+            NSFileManager *fm=[NSFileManager new];
+            for(NSURL *url in urls){
+                NSURL *target=[folder URLByAppendingPathComponent:url.lastPathComponent];
+                NSError *error=nil;
+                NSString *src=url.URLByResolvingSymlinksInPath.path;
+                NSString *dst=folder.URLByResolvingSymlinksInPath.path;
+                if([src isEqualToString:@"/"]||[src isEqualToString:dst]||[dst hasPrefix:[src stringByAppendingString:@"/"]]){
+                    [errors addObject:@"Choose a destination outside the source folder."];continue;
+                }
+                if([fm fileExistsAtPath:target.path]){
+                    [errors addObject:[url.lastPathComponent stringByAppendingString:@" already exists."]];continue;
+                }
+                BOOL success=moving?[fm moveItemAtURL:url toURL:target error:&error]:[fm copyItemAtURL:url toURL:target error:&error];
+                if(success)[done addObject:url.path];else [errors addObject:error.localizedDescription?:@"Transfer failed."];
+            }
+}
+
+static BOOL checkTransfers(void){
+    NSFileManager *fm=NSFileManager.defaultManager;
+    NSURL *root=[fm.temporaryDirectory URLByAppendingPathComponent:NSUUID.UUID.UUIDString];
+    NSURL *dir=[root URLByAppendingPathComponent:@"Target"];
+    if(![fm createDirectoryAtURL:dir withIntermediateDirectories:YES attributes:nil error:NULL])return NO;
+    NSMutableArray *errors=[NSMutableArray array];NSMutableSet *done=[NSMutableSet set];
+    NSURL *source=[root URLByAppendingPathComponent:@"Résumé.txt"];
+    NSURL *target=[dir URLByAppendingPathComponent:source.lastPathComponent];
+    NSData *data=[@"First" dataUsingEncoding:NSUTF8StringEncoding];
+    BOOL ok=[data writeToURL:source atomically:YES];
+    transferFiles(@[source],dir,NO,done,errors);
+    ok &= done.count==1 && !errors.count && [fm fileExistsAtPath:source.path] && [[NSData dataWithContentsOfURL:target] isEqual:data];
+    [done removeAllObjects];
+    NSData *updated=[@"Second" dataUsingEncoding:NSUTF8StringEncoding];
+    ok &= [updated writeToURL:source atomically:YES];
+    transferFiles(@[source],dir,YES,done,errors);
+    ok &= !done.count && errors.count==1 && [[NSData dataWithContentsOfURL:target] isEqual:data] && [[NSData dataWithContentsOfURL:source] isEqual:updated];
+    [errors removeAllObjects];[fm removeItemAtURL:target error:NULL];
+    transferFiles(@[source],dir,YES,done,errors);
+    ok &= done.count==1 && !errors.count && ![fm fileExistsAtPath:source.path] && [[NSData dataWithContentsOfURL:target] isEqual:updated];
+    [fm removeItemAtURL:root error:NULL];
+    return ok;
+}
+
 @interface Tray : NSView<NSDraggingSource,NSDraggingDestination>
-@property BOOL hovering, sending;
+@property BOOL hovering, sending, busy;
+@property void *shelf;
+@property NSSharingServicePicker *picker;
 @property NSSet<NSString *> *outgoing;
 @property NSInteger top;
 @property CGFloat scroll;
@@ -58,8 +106,10 @@ extern bool hide_empty(bool,bool,double);
 @end
 
 @implementation Tray
+-(void)dealloc{free_shelf(_shelf);}
+
 -(void)dismiss{
-    clear_items();
+    clear_items(_shelf);
     _top=0;
     _scroll=0;
     _selected=-1;
@@ -69,38 +119,56 @@ extern bool hide_empty(bool,bool,double);
 -(BOOL)isFlipped{return YES;}
 -(BOOL)acceptsFirstMouse:(NSEvent *)e{return YES;}
 -(void)refresh{
-    if(!item_count()){
+    if(!item_count(_shelf)){
         _hovering=NO;
         [self.window orderOut:nil];
     }
     NSWindow *window=self.window;
-    if(window && NSHeight(window.frame)!=trayHeight()){
+    if(window && NSHeight(window.frame)!=shelf_height(_shelf)){
         NSRect frame=window.frame;
-        frame.origin.y=NSMaxY(frame)-trayHeight();
-        frame.size.height=trayHeight();
+        frame.origin.y=NSMaxY(frame)-shelf_height(_shelf);
+        frame.size.height=shelf_height(_shelf);
         if(window.screen)frame.origin.y=MAX(frame.origin.y,NSMinY(window.screen.visibleFrame)+8);
         [window setFrame:frame display:YES];
     }
-    _top=MAX(0,MIN(_top,(NSInteger)item_count()-rows));
+    _top=MAX(0,MIN(_top,(NSInteger)item_count(_shelf)-rows));
     self.needsDisplay=YES;
     [self removeAllToolTips];
-    for(NSInteger i=_top;i<MIN((NSInteger)item_count(),_top+rows);i++)
+    for(NSInteger i=_top;i<MIN((NSInteger)item_count(_shelf),_top+rows);i++)
         [self addToolTipRect:NSMakeRect(12,43+44*(i-_top),218,42) owner:self userData:(void *)(intptr_t)i];
 }
 -(NSString *)view:(NSView *)v stringForToolTip:(NSToolTipTag)tag point:(NSPoint)p userData:(void *)data{
-    return pathAt((intptr_t)data);
+    return pathAt(_shelf,(intptr_t)data);
 }
 -(NSImage *)imageFor:(NSString *)p{
     NSImage *im=[_icons objectForKey:p];
-    if(!im){im=[NSWorkspace.sharedWorkspace iconForFile:p];if(im)[_icons setObject:im forKey:p];}
+    if(!im){
+        im=[NSWorkspace.sharedWorkspace iconForFile:p];if(im)[_icons setObject:im forKey:p];
+        QLThumbnailGenerationRequest *request=[[QLThumbnailGenerationRequest alloc]initWithFileAtURL:[NSURL fileURLWithPath:p] size:NSMakeSize(64,64) scale:2 representationTypes:QLThumbnailGenerationRequestRepresentationTypeThumbnail];
+        [QLThumbnailGenerator.sharedGenerator generateBestRepresentationForRequest:request completionHandler:^(QLThumbnailRepresentation *rep,NSError *error){
+            if(!rep)return;
+            dispatch_async(dispatch_get_main_queue(),^{
+                if([self.icons objectForKey:p]!=im)return;
+                [self.icons setObject:rep.NSImage forKey:p];self.needsDisplay=YES;
+            });
+        }];
+    }
     return im;
 }
 -(void)drawRect:(NSRect)dirty{
     NSColor *ink=NSColor.labelColor,*muted=NSColor.secondaryLabelColor;
-    NSInteger n=item_count();
+    NSInteger n=item_count(_shelf);
     CGFloat h=NSHeight(self.bounds);
-    icon([NSImage imageWithSystemSymbolName:@"tray.and.arrow.down.fill" accessibilityDescription:nil],NSMakeRect(16,13,19,18));
+    if(n>1){
+        for(NSInteger i=MIN(n,3)-1;i>=0;i--){
+            icon([self imageFor:pathAt(_shelf,i)],NSMakeRect(11+4*i,14-3*i,21,21));
+        }
+    }else icon([NSImage imageWithSystemSymbolName:@"tray.and.arrow.down.fill" accessibilityDescription:nil],NSMakeRect(16,13,19,18));
     label(@"FlickTray",NSMakeRect(42,12,112,22),15,NSFontWeightSemibold,ink,NO);
+    if(n){
+        box(NSMakeRect(139,8,83,27),13,[accent() colorWithAlphaComponent:0.13]);
+        label(_busy?@"Working…":@"Actions ⌄",NSMakeRect(139,13,83,20),13,NSFontWeightMedium,ink,YES);
+    }
     label(@"×",NSMakeRect(228,7,30,30),22,NSFontWeightRegular,ink,YES);
     if(!n || _hovering){
         NSRect target=NSMakeRect(11,43,trayWidth-22,h-54);
@@ -115,7 +183,7 @@ extern bool hide_empty(bool,bool,double);
     }
     for(NSInteger i=_top;i<MIN(n,_top+rows);i++){
         CGFloat y=43+44*(i-_top);
-        NSString *p=pathAt(i);
+        NSString *p=pathAt(_shelf,i);
         box(NSMakeRect(10,y,n>rows?239:248,41),9,[NSColor.labelColor colorWithAlphaComponent:0.07]);
         icon([self imageFor:p],NSMakeRect(16,y+5,31,31));
         label(p.lastPathComponent,NSMakeRect(54,y+4,n>rows?165:174,18),13,NSFontWeightMedium,ink,NO);
@@ -129,7 +197,7 @@ extern bool hide_empty(bool,bool,double);
         box(NSMakeRect(257,bar.y,5,bar.length),2.5,[ink colorWithAlphaComponent:0.55]);
     }
     char buffer[80]={0};
-    tray_counter((int)_top,buffer,sizeof(buffer));
+    tray_counter(_shelf,(int)_top,buffer,sizeof(buffer));
     NSString *count=[NSString stringWithUTF8String:buffer];
     label(count,NSMakeRect(16,h-33,116,22),13,NSFontWeightMedium,muted,NO);
     if(n>1){
@@ -141,10 +209,88 @@ extern bool hide_empty(bool,bool,double);
     _top-=tray_scroll(e.scrollingDeltaY,e.hasPreciseScrollingDeltas,&_scroll);
     [self refresh];
 }
+-(void)actionsAt:(NSPoint)point row:(NSInteger)row{
+    if(_busy||_sending||!item_count(_shelf))return;
+    NSMutableArray *urls=[NSMutableArray array];
+    for(NSInteger i=0;i<item_count(_shelf);i++)
+        if(row<0||i==row)[urls addObject:[NSURL fileURLWithPath:pathAt(_shelf,i)]];
+    if(!urls.count)return;
+    NSMenu *menu=[NSMenu new];
+    NSMenuItem *heading=[menu addItemWithTitle:row<0?@"Whole tray":[urls.firstObject lastPathComponent] action:nil keyEquivalent:@""];
+    heading.enabled=NO;
+    NSInteger tag=0;
+    for(NSString *name in @[@"Copy to Folder…",@"Move to Folder…",@"Create ZIP…",@"Convert to PNG…",@"Convert to JPEG…",@"Share…",@"AirDrop…",@"Quick Look",@"Show in Finder"]){
+        if(tag==2||tag==5||tag==7)[menu addItem:NSMenuItem.separatorItem];
+        NSMenuItem *entry=[menu addItemWithTitle:name action:@selector(performAction:) keyEquivalent:@""];
+        entry.target=self;entry.tag=tag++;entry.representedObject=urls;
+    }
+    [menu popUpMenuPositioningItem:nil atLocation:point inView:self];
+}
+-(void)rightMouseDown:(NSEvent *)event{
+    NSPoint p=[self convertPoint:event.locationInWindow fromView:nil];
+    NSInteger row=p.y>=43&&p.y<43+44*MIN(rows,item_count(_shelf))?_top+(NSInteger)(p.y-43)/44:-1;
+    [self actionsAt:p row:row];
+}
+-(void)report:(NSString *)message{
+    NSAlert *alert=[NSAlert new];alert.messageText=@"FlickTray";alert.informativeText=message;
+    [alert runModal];
+}
+-(void)performAction:(NSMenuItem *)entry{
+    NSArray<NSURL *> *urls=entry.representedObject;
+    NSInteger action=entry.tag;
+    if(action==8){[NSWorkspace.sharedWorkspace activateFileViewerSelectingURLs:urls];return;}
+    if(action==7){
+        NSTask *preview=[NSTask new];preview.executableURL=[NSURL fileURLWithPath:@"/usr/bin/qlmanage"];
+        preview.arguments=[@[@"-p"] arrayByAddingObjectsFromArray:[urls valueForKey:@"path"]];
+        NSError *error=nil;if(![preview launchAndReturnError:&error])[self report:error.localizedDescription];return;
+    }
+    if(action==6){
+        NSSharingService *air=[NSSharingService sharingServiceNamed:NSSharingServiceNameSendViaAirDrop];
+        if([air canPerformWithItems:urls])[air performWithItems:urls];
+        else [self report:@"AirDrop isn’t available for these items."];return;
+    }
+    if(action==5){
+        self.picker=[[NSSharingServicePicker alloc]initWithItems:urls];
+        [_picker showRelativeToRect:NSMakeRect(160,8,60,28) ofView:self preferredEdge:NSMaxYEdge];return;
+    }
+    NSOpenPanel *panel=NSOpenPanel.openPanel;
+    panel.canChooseDirectories=YES;panel.canChooseFiles=NO;panel.canCreateDirectories=YES;
+    panel.prompt=action==1?@"Move":action==0?@"Copy":@"Save";
+    panel.message=action==1?@"Move originals to this folder. Existing files will be skipped.":@"Choose a destination folder.";
+    [NSApp activate];_busy=YES;self.needsDisplay=YES;
+    if([panel runModal]!=NSModalResponseOK){_busy=NO;self.needsDisplay=YES;return;}
+    NSURL *folder=panel.URL;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^{
+        NSMutableSet *done=[NSMutableSet set];
+        NSMutableArray *errors=[NSMutableArray array];
+        if(action<2){
+            transferFiles(urls,folder,action==1,done,errors);
+        }else{
+            NSMutableData *data=[NSMutableData dataWithLength:urls.count*sizeof(char *)];
+            const char **paths=data.mutableBytes;
+            for(NSUInteger i=0;i<urls.count;i++)paths[i]=urls[i].fileSystemRepresentation;
+            char message[1024]={0};
+            if(!export_files(paths,urls.count,folder.fileSystemRepresentation,(int)action-2,message,sizeof(message)))
+                [errors addObject:[NSString stringWithUTF8String:message]?:@"Export failed."];
+        }
+        dispatch_async(dispatch_get_main_queue(),^{
+            self.busy=NO;
+            for(NSInteger i=(NSInteger)item_count(self.shelf)-1;i>=0;i--)
+                if([done containsObject:pathAt(self.shelf,i)])remove_item(self.shelf,i);
+            [self refresh];
+            if(errors.count)[self report:[errors componentsJoinedByString:@"\n"]];
+            else [NSWorkspace.sharedWorkspace openURL:folder];
+        });
+    });
+}
 -(void)mouseDown:(NSEvent *)e{
+    if(_busy)return;
     _down=[self convertPoint:e.locationInWindow fromView:nil];
     _selected=-1;
-    int action=tray_press((int)_top,_down.x,_down.y);
+    if(_down.y<43&&_down.x>=137&&_down.x<225&&item_count(_shelf)){
+        [self actionsAt:_down row:-1];return;
+    }
+    int action=tray_press(_shelf,(int)_top,_down.x,_down.y);
     switch(action){
         case -3: [self dismiss];break;
         case -4: [self.window performWindowDragWithEvent:e];break;
@@ -158,8 +304,8 @@ extern bool hide_empty(bool,bool,double);
 -(void)draggingSession:(NSDraggingSession *)session endedAtPoint:(NSPoint)point operation:(NSDragOperation)op{
     _sending=NO;
     if(op!=NSDragOperationNone){
-        for(NSInteger i=(NSInteger)item_count()-1;i>=0;i--){
-            if([_outgoing containsObject:pathAt(i)])remove_item(i);
+        for(NSInteger i=(NSInteger)item_count(_shelf)-1;i>=0;i--){
+            if([_outgoing containsObject:pathAt(_shelf,i)])remove_item(_shelf,i);
         }
         [self refresh];
     }
@@ -171,9 +317,9 @@ extern bool hide_empty(bool,bool,double);
     NSMutableArray *items=[NSMutableArray array];
     NSMutableSet *paths=[NSMutableSet set];
     NSInteger selection=_selected; _selected=-1;
-    for(NSInteger i=0;i<item_count();i++){
+    for(NSInteger i=0;i<item_count(_shelf);i++){
         if(selection!=-2 && selection!=i)continue;
-        NSString *path=pathAt(i);
+        NSString *path=pathAt(_shelf,i);
         if(![NSFileManager.defaultManager fileExistsAtPath:path])continue;
         NSDraggingItem *d=[[NSDraggingItem alloc]initWithPasteboardWriter:[NSURL fileURLWithPath:path]];
         [d setDraggingFrame:NSMakeRect(p.x-16,p.y-16,32,32) contents:[self imageFor:path]];
@@ -188,7 +334,7 @@ extern bool hide_empty(bool,bool,double);
 }
 -(NSDragOperation)draggingSession:(NSDraggingSession *)s sourceOperationMaskForDraggingContext:(NSDraggingContext)c{return NSDragOperationCopy;}
 -(NSDragOperation)draggingEntered:(id<NSDraggingInfo>)sender{
-    if(sender.draggingSource==self || !(sender.draggingSourceOperationMask & NSDragOperationCopy))return NSDragOperationNone;
+    if(_busy || sender.draggingSource==self || !(sender.draggingSourceOperationMask & NSDragOperationCopy))return NSDragOperationNone;
     _hovering=YES;self.needsDisplay=YES;return NSDragOperationCopy;
 }
 -(void)draggingExited:(id<NSDraggingInfo>)sender{_hovering=NO;self.needsDisplay=YES;}
@@ -197,13 +343,15 @@ extern bool hide_empty(bool,bool,double);
 }
 -(BOOL)receive:(NSPasteboard *)pb{
     NSArray *urls=files(pb);
-    for(NSURL *url in urls)add_path(url.fileSystemRepresentation);
-    _top=(NSInteger)item_count()-rows;[self refresh];return urls.count>0;
+    for(NSURL *url in urls)add_path(_shelf,url.fileSystemRepresentation);
+    _top=(NSInteger)item_count(_shelf)-rows;[self refresh];return urls.count>0;
 }
 @end
 
 @interface Controller : NSObject<NSApplicationDelegate>
 @property NSStatusItem *status;
+@property NSMutableArray<Tray *> *trays;
+@property NSMutableArray<NSPanel *> *panels;
 @property NSPanel *panel;
 @property Tray *tray;
 @property NSInteger generation;
@@ -213,12 +361,17 @@ extern bool hide_empty(bool,bool,double);
 @property NSTimer *timer;
 @end
 @implementation Controller
--(void)applicationDidFinishLaunching:(NSNotification *)note{
-    _panel=[[NSPanel alloc]initWithContentRect:NSMakeRect(0,0,trayWidth,trayHeight()) styleMask:NSWindowStyleMaskBorderless|NSWindowStyleMaskNonactivatingPanel backing:NSBackingStoreBuffered defer:NO];
+-(void)spawn{
+    for(Tray *view in _trays)if(!item_count(view.shelf)&&!view.busy){
+        _tray=view;_panel=(NSPanel *)view.window;return;
+    }
+    _tray=[Tray new];_tray.shelf=new_shelf();
+
+    _panel=[[NSPanel alloc]initWithContentRect:NSMakeRect(0,0,trayWidth,shelf_height(_tray.shelf)) styleMask:NSWindowStyleMaskBorderless|NSWindowStyleMaskNonactivatingPanel backing:NSBackingStoreBuffered defer:NO];
     _panel.opaque=NO;_panel.backgroundColor=NSColor.clearColor;_panel.hasShadow=YES;
     _panel.level=NSFloatingWindowLevel;_panel.hidesOnDeactivate=NO;
     _panel.collectionBehavior=NSWindowCollectionBehaviorCanJoinAllSpaces|NSWindowCollectionBehaviorFullScreenAuxiliary;
-    _tray=[Tray new];_tray.icons=[NSCache new];_tray.icons.countLimit=100;
+    _tray.icons=[NSCache new];_tray.icons.countLimit=100;
     NSGlassEffectView *glass=[[NSGlassEffectView alloc] initWithFrame:_panel.contentView.bounds];
     glass.style=NSGlassEffectViewStyleRegular;
     glass.cornerRadius=22;
@@ -227,6 +380,10 @@ extern bool hide_empty(bool,bool,double);
     glass.contentView=_tray;
     _panel.contentView=glass;
     [_tray registerForDraggedTypes:@[NSPasteboardTypeFileURL,@"NSFilenamesPboardType"]];
+    [_trays addObject:_tray];[_panels addObject:_panel];
+}
+-(void)applicationDidFinishLaunching:(NSNotification *)note{
+    _trays=[NSMutableArray array];_panels=[NSMutableArray array];[self spawn];
     _status=[NSStatusBar.systemStatusBar statusItemWithLength:NSSquareStatusItemLength];
     _status.button.image=[NSImage imageWithSystemSymbolName:@"tray.and.arrow.down" accessibilityDescription:@"FlickTray"];
     _status.button.toolTip=@"FlickTray";
@@ -248,16 +405,22 @@ extern bool hide_empty(bool,bool,double);
         [self addToTray:pb userData:nil error:&error];
         [_tray receive:pb];
         [_panel display];
-        BOOL ok=!error && item_count()==2 && _panel.visible && NSEqualSizes(_tray.frame.size,NSMakeSize(268,180)) && glass.contentView==_tray;
+        BOOL ok=!error && item_count(_tray.shelf)==2 && _panel.visible && NSEqualSizes(_tray.frame.size,NSMakeSize(268,180)) && ((NSGlassEffectView *)_panel.contentView).contentView==_tray;
+        Tray *original=_tray;
+        [self spawn];[_tray receive:pb];[self presentTray];
+        ok &= _tray!=original && original.window.visible && item_count(_tray.shelf)==2;
+        [_tray dismiss];
+        ok &= item_count(original.shelf)==2 && !_panel.visible;
+        _tray=original;_panel=(NSPanel *)original.window;
         [pb releaseGlobally];
-        _tray.outgoing=[NSSet setWithObject:pathAt(0)];
+        _tray.outgoing=[NSSet setWithObject:pathAt(_tray.shelf,0)];
         [_tray draggingSession:nil endedAtPoint:NSZeroPoint operation:NSDragOperationNone];
-        ok &= item_count()==2 && _panel.visible;
+        ok &= item_count(_tray.shelf)==2 && _panel.visible;
         for(int remaining=1;remaining>=0;remaining--){
-            _tray.outgoing=[NSSet setWithObject:pathAt(0)];
+            _tray.outgoing=[NSSet setWithObject:pathAt(_tray.shelf,0)];
             [_tray draggingSession:nil endedAtPoint:NSZeroPoint operation:NSDragOperationCopy];
-            ok &= NSHeight(_tray.frame)==trayHeight();
-            ok &= item_count()==remaining && _panel.visible==(remaining>0);
+            ok &= NSHeight(_tray.frame)==shelf_height(_tray.shelf);
+            ok &= item_count(_tray.shelf)==remaining && _panel.visible==(remaining>0);
         }
         [self show:nil];
         ok &= !_panel.visible;
@@ -268,17 +431,19 @@ extern bool hide_empty(bool,bool,double);
         [self updateVisibility:NO time:2.5];
         ok &= !_panel.visible;
         [self presentTray];
-        add_path("/Applications");
+        add_path(_tray.shelf,"/Applications");
         [_tray refresh];
         [_tray dismiss];
-        ok &= !item_count() && !_panel.visible && _tray.top==0 && _tray.scroll==0;
+        ok &= !item_count(_tray.shelf) && !_panel.visible && _tray.top==0 && _tray.scroll==0;
+        ok &= checkTransfers();
         NSLog(@"Tray integration %@",ok?@"PASS":@"FAIL");exit(ok?0:1);
     }
 
 }
 -(void)poll:(NSTimer *)timer{
     BOOL active=NO;
-    if(!_paused && !_tray.sending && (NSEvent.pressedMouseButtons & 1)){
+    BOOL sending=NO;for(Tray *view in _trays)sending|=view.sending;
+    if(!_paused && !sending && (NSEvent.pressedMouseButtons & 1)){
         NSPasteboard *pb=[NSPasteboard pasteboardWithName:NSPasteboardNameDrag];
         if(pb.changeCount!=_generation){
             _generation=pb.changeCount;
@@ -290,18 +455,21 @@ extern bool hide_empty(bool,bool,double);
     }
     NSPoint p=active?NSEvent.mouseLocation:NSZeroPoint;
     double now=NSProcessInfo.processInfo.systemUptime;
-    if(shake(active,now,p.x,p.y))[self presentTray];
+    if(shake(active,now,p.x,p.y)){[self spawn];[self presentTray];}
     [self updateVisibility:active time:now];
 }
 // Allow AppKit to finish delivering a drop after mouse-up.
 -(void)updateVisibility:(BOOL)active time:(double)now{
-    if(hide_empty(active,_panel.visible,now))[_tray refresh];
+    if(hide_empty(_tray.shelf,active,_panel.visible,now))[_tray refresh];
 }
 -(BOOL)validateMenuItem:(NSMenuItem *)item{
-    return item.action!=@selector(show:) || item_count()>0;
+    if(item.action!=@selector(show:))return YES;
+    for(Tray *view in _trays)if(item_count(view.shelf))return YES;
+    return NO;
 }
 -(void)show:(id)sender{
-    if(item_count())[self presentTray];
+    for(Tray *view in _trays)if(item_count(view.shelf))[view.window orderFrontRegardless];
+    if(item_count(_tray.shelf))[self presentTray];
 }
 -(void)presentTray{
     NSPoint p=NSEvent.mouseLocation;
@@ -309,14 +477,15 @@ extern bool hide_empty(bool,bool,double);
     for(NSScreen *s in NSScreen.screens)if(NSPointInRect(p,s.frame)){screen=s;break;}
     NSRect f=NSInsetRect(screen.visibleFrame,8,8);
     [_panel setFrameOrigin:NSMakePoint(MAX(NSMinX(f),MIN(NSMaxX(f)-trayWidth,p.x-trayWidth/2)),
-                                     MAX(NSMinY(f),MIN(NSMaxY(f)-trayHeight(),p.y-trayHeight()/2+16)))];
-    if(item_count())[_tray refresh];
+                                     MAX(NSMinY(f),MIN(NSMaxY(f)-shelf_height(_tray.shelf),p.y-shelf_height(_tray.shelf)/2+16)))];
+    if(item_count(_tray.shelf))[_tray refresh];
     [_panel orderFrontRegardless];
 }
 -(void)pause:(NSMenuItem *)item{_paused=!_paused;item.state=_paused?NSControlStateValueOn:NSControlStateValueOff;}
 -(void)quit:(id)sender{[NSApp terminate:nil];}
 -(BOOL)applicationShouldHandleReopen:(NSApplication *)app hasVisibleWindows:(BOOL)visible{[self show:nil];return YES;}
 -(void)addToTray:(NSPasteboard *)pb userData:(NSString *)data error:(NSString **)error{
+    if(_tray.busy)[self spawn];
     if([_tray receive:pb])[self show:nil];
     else if(error)*error=@"Select files or folders in Finder.";
 }

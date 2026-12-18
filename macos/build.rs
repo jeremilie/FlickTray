@@ -19,5 +19,6 @@ fn main() {
     println!("cargo:rustc-link-arg={out}/App.o");
     println!("cargo:rustc-link-lib=framework=AppKit");
     println!("cargo:rustc-link-lib=framework=Foundation");
+    println!("cargo:rustc-link-lib=framework=QuickLookThumbnailing");
     println!("cargo:rustc-link-lib=objc");
 }

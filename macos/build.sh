@@ -2,8 +2,8 @@
 set -eu
 cd "$(dirname "$0")"
 export CARGO_TARGET_DIR="$PWD/target"
-cargo test --offline
-cargo build --offline --release
+cargo test --locked
+cargo build --locked --release
 bundle="target/FlickTray.app"
 mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources"
 cp target/release/flicktray "$bundle/Contents/MacOS/FlickTray"

@@ -18,9 +18,9 @@ void scroll_rows(int), remove_file(size_t), dismiss();
 }
 constexpr wchar_t cls[] = L"FlickTray.Window.1";
 constexpr UINT trayMsg = WM_APP + 1;
-HWND win;
+thread_local HWND win;
 NOTIFYICONDATAW notify{};
-bool dragging=false, over=false;
+thread_local bool dragging=false, over=false;
 extern "C" {
 void layout(bool center=false);
 void closeTray();
@@ -84,7 +84,8 @@ struct DropTarget : IDropTarget {
       layout();
     return S_OK;
   }
-} target;
+};
+thread_local DropTarget target;
 extern "C" void dragOut(int index) {
   vector<PCIDLIST_ABSOLUTE> ids;
   vector<wstring> paths;
@@ -150,6 +151,89 @@ extern "C" bool shortcut(bool install) {
   }
   return ok;
 }
+// Each additional tray gets its own STA, message pump, OLE target and Rust TLS.
+constexpr wchar_t extraClass[]=L"FlickTray.Shelf.2";
+extern "C" void run_extra(){
+ if(FAILED(OleInitialize(nullptr)))return;
+ HINSTANCE app=GetModuleHandleW(nullptr);
+ win=CreateWindowExW(WS_EX_TOOLWINDOW|WS_EX_TOPMOST|WS_EX_LAYERED,extraClass,
+  L"FlickTray",WS_POPUP,0,0,268,148,nullptr,nullptr,app,nullptr);
+ if(win&&SUCCEEDED(RegisterDragDrop(win,&target))){
+  init_ui(win,LoadIconW(app,MAKEINTRESOURCEW(1)),GetDpiForWindow(win)/96.,false);
+  SetLayeredWindowAttributes(win,0,235,LWA_ALPHA);
+  layout(true);
+  SetTimer(win,1,30,nullptr);
+  MSG msg;
+  while(GetMessageW(&msg,nullptr,0,0)>0){TranslateMessage(&msg);DispatchMessageW(&msg);}
+  RevokeDragDrop(win);
+ }
+ if(win)DestroyWindow(win);
+ OleUninitialize();
+}
+extern "C" bool pick_folder(wchar_t *buffer,size_t capacity,bool moving){
+ IFileOpenDialog *picker=nullptr;
+ if(FAILED(CoCreateInstance(CLSID_FileOpenDialog,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(&picker))))return false;
+ bool ok=false;
+ picker->SetOptions(FOS_PICKFOLDERS|FOS_FORCEFILESYSTEM|FOS_PATHMUSTEXIST|FOS_NOCHANGEDIR);
+ picker->SetTitle(moving?L"Move originals to this folder":L"Choose destination folder");
+ picker->SetOkButtonLabel(moving?L"Move":L"Select folder");
+ IShellItem *folder=nullptr;
+ if(SUCCEEDED(picker->Show(win))&&SUCCEEDED(picker->GetResult(&folder))){
+  PWSTR path=nullptr;
+  if(SUCCEEDED(folder->GetDisplayName(SIGDN_FILESYSPATH,&path))){
+   ok=wcscpy_s(buffer,capacity,path)==0;CoTaskMemFree(path);
+  }
+  folder->Release();
+ }
+ picker->Release();return ok;
+}
+extern "C" bool transfer(const wchar_t *from,const wchar_t *to,bool moving){
+ // The shell requires two trailing nul characters for each list.
+ wstring src(from),dst(to);
+ src.push_back(0);dst.push_back(0);
+ SHFILEOPSTRUCTW op{};
+ op.hwnd=win;op.wFunc=moving?FO_MOVE:FO_COPY;
+ op.pFrom=src.c_str();op.pTo=dst.c_str();op.fFlags=FOF_ALLOWUNDO|FOF_NOCONFIRMMKDIR;
+ return SHFileOperationW(&op)==0&&!op.fAnyOperationsAborted;
+}
+extern "C" bool thumbnail(HDC dc,const wchar_t *path,int x,int y,int side){
+ IShellItemImageFactory *factory=nullptr;
+ if(FAILED(SHCreateItemFromParsingName(path,nullptr,IID_PPV_ARGS(&factory))))return false;
+ HBITMAP bitmap=nullptr;
+ HRESULT hr=factory->GetImage({side,side},SIIGBF_THUMBNAILONLY,&bitmap);
+ factory->Release();
+ if(FAILED(hr)||!bitmap)return false;
+ BITMAP info{};GetObjectW(bitmap,sizeof(info),&info);
+ HDC source=CreateCompatibleDC(dc);auto old=SelectObject(source,bitmap);
+ int w=info.bmWidth,h=info.bmHeight;
+ if(w&&h){
+  double factor=double(side)/max(w,h);int width=max(1,int(factor*w)),height=max(1,int(factor*h));
+  StretchBlt(dc,x+(side-width)/2,y+(side-height)/2,width,height,source,0,0,w,h,SRCCOPY);
+ }
+ SelectObject(source,old);DeleteDC(source);DeleteObject(bitmap);return true;
+}
+extern "C" void shell_options(const wchar_t *path){
+ PIDLIST_ABSOLUTE id=ILCreateFromPathW(path);
+ if(!id)return;
+ PCUITEMID_CHILD child=nullptr;IShellFolder *parent=nullptr;
+ if(SUCCEEDED(SHBindToParent(id,IID_PPV_ARGS(&parent),&child))){
+  IContextMenu *menu=nullptr;
+  if(SUCCEEDED(parent->GetUIObjectOf(win,1,&child,IID_IContextMenu,nullptr,(void**)&menu))){
+   HMENU popup=CreatePopupMenu();
+   if(SUCCEEDED(menu->QueryContextMenu(popup,0,1,0x7fff,CMF_NORMAL))){
+    POINT p;GetCursorPos(&p);
+    int command=TrackPopupMenu(popup,TPM_RETURNCMD|TPM_RIGHTBUTTON,p.x,p.y,0,win,nullptr);
+    if(command){
+     CMINVOKECOMMANDINFO info{};info.cbSize=sizeof(info);info.hwnd=win;
+     info.lpVerb=MAKEINTRESOURCEA(command-1);info.nShow=SW_SHOWNORMAL;menu->InvokeCommand(&info);
+    }
+   }
+   DestroyMenu(popup);menu->Release();
+  }
+  parent->Release();
+ }
+ CoTaskMemFree(id);
+}
 int WINAPI wWinMain(HINSTANCE app, HINSTANCE, PWSTR, int) {
   SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
   if (FAILED(OleInitialize(nullptr)))
@@ -174,6 +258,7 @@ int WINAPI wWinMain(HINSTANCE app, HINSTANCE, PWSTR, int) {
   wc.hIcon = LoadIconW(app, MAKEINTRESOURCEW(1));
   wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
   RegisterClassW(&wc);
+  wc.lpszClassName=extraClass;RegisterClassW(&wc);
   win = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_LAYERED, cls,
                         L"FlickTray", WS_POPUP, 0, 0, 268, 148, nullptr,
                         nullptr, app, nullptr);

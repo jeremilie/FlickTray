@@ -17,6 +17,11 @@ use windows_sys::{
     },
 };
 extern "C" {
+    fn run_extra();
+    fn pick_folder(buffer: *mut u16, capacity: usize, moving: bool) -> bool;
+    fn transfer(src: *const u16, dest: *const u16, moving: bool) -> bool;
+    fn thumbnail(dc: HDC, path: *const u16, x: i32, y: i32, side: i32) -> bool;
+    fn shell_options(path: *const u16);
     fn shortcut(install: bool) -> bool;
     fn dragOut(selection: i32);
     fn is_dragging() -> bool;
@@ -25,6 +30,8 @@ extern "C" {
     fn restore_icon();
 }
 thread_local! {
+ static EXTRA:Cell<bool>=const{Cell::new(false)};
+ static BUSY:Cell<bool>=const{Cell::new(false)};
  static WINDOW:Cell<HWND>=const{Cell::new(null_mut())};
  static ICON:Cell<HICON>=const{Cell::new(null_mut())};
  static DPI:Cell<f64>=const{Cell::new(1.)};
@@ -100,6 +107,9 @@ unsafe extern "C" fn closeTray() {
     PRESS.set(None);
     WHEEL.set(0);
     ShowWindow(WINDOW.get(), SW_HIDE);
+    if EXTRA.get() {
+        PostQuitMessage(0);
+    }
 }
 #[no_mangle]
 unsafe extern "C" fn add(path: *const u16) {
@@ -207,13 +217,14 @@ impl Canvas {
             .unwrap_or((&display, &display));
         self.rect([10, y, 239, 41], 9, rgb(50, 56, 73));
         let mut info: SHFILEINFOW = zeroed();
-        if SHGetFileInfoW(
-            path.as_ptr(),
-            0,
-            &mut info,
-            size_of::<SHFILEINFOW>() as u32,
-            SHGFI_ICON | SHGFI_SMALLICON,
-        ) != 0
+        if !thumbnail(self.0, path.as_ptr(), px(18), px(y + 9), px(23))
+            && SHGetFileInfoW(
+                path.as_ptr(),
+                0,
+                &mut info,
+                size_of::<SHFILEINFOW>() as u32,
+                SHGFI_ICON | SHGFI_SMALLICON,
+            ) != 0
         {
             self.icon(info.hIcon, 18, y + 9);
             DestroyIcon(info.hIcon);
@@ -227,9 +238,28 @@ impl Canvas {
         let top = first_row();
         let h = geometry::height(n);
         self.rect([0, 0, 268, h], 0, rgb(30, 34, 48));
-        self.icon(ICON.get(), 13, 10);
+        let mut shown = false;
+        if n > 1 {
+            for i in (0..n.min(3)).rev() {
+                let path = STATE.with_borrow(|s| s.files[i as usize].clone());
+                shown |= thumbnail(
+                    self.0,
+                    path.as_ptr(),
+                    px(10 + 4 * i),
+                    px(14 - 3 * i),
+                    px(20),
+                );
+            }
+        }
+        if !shown {
+            self.icon(ICON.get(), 13, 10);
+        }
         self.label("FlickTray", [43, 0, 160, 42], 16, WHITE, true, false);
         self.label("×", [227, 0, 33, 42], 22, MUTED, false, true);
+        if n > 0 {
+            self.rect([139, 8, 83, 27], 13, rgb(58, 76, 117));
+            self.label("Actions ⌄", [139, 8, 83, 27], 13, WHITE, true, true);
+        }
         let hover = is_over();
         if n == 0 || hover {
             self.rect(
@@ -315,14 +345,25 @@ unsafe fn tick() {
         GESTURE_SOURCE.set(Some(false));
     }
     let now = GetTickCount64();
-    let active = GESTURE_SOURCE.get() == Some(true) && !PAUSED.get() && !is_dragging();
+    let active = !EXTRA.get()
+        && !BUSY.get()
+        && GESTURE_SOURCE.get() == Some(true)
+        && !PAUSED.get()
+        && !is_dragging();
     if gesture(
         active,
         now as f64 / 1000.,
         p.x as f64 / DPI.get(),
         p.y as f64 / DPI.get(),
     ) {
-        layout(true)
+        if file_count() == 0 {
+            layout(true)
+        } else {
+            std::thread::spawn(|| {
+                EXTRA.set(true);
+                run_extra()
+            });
+        }
     }
     if down || file_count() > 0 || IsWindowVisible(WINDOW.get()) == 0 {
         RELEASE.set(None)
@@ -398,10 +439,128 @@ unsafe fn menu(hwnd: HWND) {
         _ => {}
     }
 }
+unsafe fn actions_menu(hwnd: HWND, row: Option<usize>) {
+    use std::{
+        ffi::OsString,
+        os::windows::ffi::{OsStrExt, OsStringExt},
+        path::PathBuf,
+    };
+    let paths: Vec<_> = STATE.with_borrow(|tray| {
+        tray.files
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| row.is_none() || row == Some(*i))
+            .map(|(_, path)| path.clone())
+            .collect()
+    });
+    if paths.is_empty() || is_dragging() || BUSY.get() {
+        return;
+    }
+    BUSY.set(true);
+    let popup = CreatePopupMenu();
+    AppendMenuW(
+        popup,
+        MF_GRAYED,
+        0,
+        if row.is_none() {
+            w!("Whole tray")
+        } else {
+            w!("Selected item")
+        },
+    );
+    for (id, label) in [
+        (1, w!("Copy to Folder…")),
+        (2, w!("Move to Folder…")),
+        (3, w!("Create ZIP…")),
+        (4, w!("Convert to PNG…")),
+        (5, w!("Convert to JPEG…")),
+    ] {
+        AppendMenuW(popup, MF_STRING, id, label);
+    }
+    if paths.len() == 1 {
+        AppendMenuW(popup, MF_STRING, 6, w!("Explorer actions and sharing…"));
+    }
+    let pt = cursor();
+    SetForegroundWindow(hwnd);
+    let cmd = TrackPopupMenu(
+        popup,
+        TPM_RETURNCMD | TPM_RIGHTBUTTON,
+        pt.x,
+        pt.y,
+        0,
+        hwnd,
+        null(),
+    );
+    DestroyMenu(popup);
+    let to_path = |v: &Vec<u16>| PathBuf::from(OsString::from_wide(&v[..v.len() - 1]));
+    let mut folder = vec![0u16; 32768];
+    if cmd == 6 {
+        shell_options(paths[0].as_ptr());
+    } else if cmd > 0 && pick_folder(folder.as_mut_ptr(), folder.len(), cmd == 2) {
+        let end = folder.iter().position(|&v| v == 0).unwrap_or(folder.len());
+        let dest = PathBuf::from(OsString::from_wide(&folder[..end]));
+        let mut errors = Vec::new();
+        if cmd < 3 {
+            for path in &paths {
+                let src = to_path(path);
+                let Some(name) = src.file_name() else {
+                    errors.push("Cannot transfer a drive root.".into());
+                    continue;
+                };
+                let target = dest.join(name);
+                if target.symlink_metadata().is_ok() || dest.starts_with(&src) {
+                    errors.push(format!(
+                        "{}: destination exists or is inside the source.",
+                        src.display()
+                    ));
+                    continue;
+                }
+                if transfer(path.as_ptr(), folder.as_ptr(), cmd == 2) {
+                    STATE.with_borrow_mut(|s| {
+                        if let Some(i) = s.files.iter().position(|f| f == path) {
+                            s.remove(i);
+                        }
+                    });
+                } else {
+                    errors.push(format!("{} was skipped.", src.display()));
+                }
+            }
+            if file_count() == 0 {
+                closeTray()
+            } else {
+                layout(false)
+            }
+        } else {
+            let files: Vec<_> = paths.iter().map(to_path).collect();
+            if let Err(err) = actions::export(&files, &dest, cmd - 3) {
+                errors.push(err.to_string());
+            }
+        }
+        if !errors.is_empty() {
+            let text: Vec<_> = errors.join("\n").encode_utf16().chain([0]).collect();
+            MessageBoxW(hwnd, text.as_ptr(), w!("FlickTray"), MB_ICONWARNING);
+        } else {
+            let dir: Vec<_> = dest.as_os_str().encode_wide().chain([0]).collect();
+            ShellExecuteW(
+                hwnd,
+                w!("open"),
+                dir.as_ptr(),
+                null(),
+                null(),
+                SW_SHOWNORMAL,
+            );
+        }
+    }
+    BUSY.set(false);
+}
 unsafe fn press(hwnd: HWND, l: LPARAM) {
     let x = (l as i16 as f64 / DPI.get()).trunc();
     let y = ((l >> 16) as i16 as f64 / DPI.get()).trunc();
     PRESS.set(None);
+    if y < 43. && (137.0..225.0).contains(&x) && file_count() > 0 {
+        actions_menu(hwnd, None);
+        return;
+    }
     use geometry::Action;
     match geometry::hit(file_count(), first_row(), x, y, false) {
         Action::Close => closeTray(),
@@ -425,7 +584,7 @@ unsafe fn press(hwnd: HWND, l: LPARAM) {
 }
 #[no_mangle]
 unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
-    if TASKBAR.with(|id| msg == *id) {
+    if !EXTRA.get() && TASKBAR.with(|id| msg == *id) {
         restore_icon();
         return 0;
     }
@@ -467,7 +626,16 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LR
             WHEEL.set(delta % 120);
             redraw();
         }
-        WM_LBUTTONDOWN => press(hwnd, l),
+        WM_LBUTTONDOWN if !BUSY.get() => press(hwnd, l),
+        WM_RBUTTONUP => {
+            let y = ((l >> 16) as i16 as f64 / DPI.get()) as i32;
+            let row = if y >= 43 && y < 43 + 44 * file_count().min(4) {
+                Some((first_row() + (y - 43) / 44) as usize)
+            } else {
+                None
+            };
+            actions_menu(hwnd, row);
+        }
         WM_MOUSEMOVE if w & 1 != 0 => {
             if let Some((i, start)) = PRESS.get() {
                 let p = cursor();

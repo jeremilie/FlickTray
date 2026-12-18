@@ -114,6 +114,8 @@ mod tests {
     }
 }
 
+#[path = "../../shared/actions.rs"]
+mod actions;
 #[cfg(windows)]
 mod desktop;
 #[path = "../../shared/geometry.rs"]

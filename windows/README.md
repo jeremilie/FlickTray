@@ -13,6 +13,16 @@ The tray holds paths in memory. Moving or renaming an original may invalidate th
 
 Right-click the notification icon to pause detection, manage the Send to shortcut or quit. To remove FlickTray, remove the shortcut from this menu, quit and delete the extracted folder. The preference for the shortcut is stored under HKCU\Software\FlickTray.
 
+## Quick Actions and multiple trays
+
+Shake another file while a tray contains items to open a separate tray. To add to the current collection, drop directly onto it. Drag the header to move a tray. Closing one clears only that tray. No tray history is saved.
+
+Click **Actions** in the header for the whole tray or right-click one row. **Copy to Folder** leaves originals in place. **Move to Folder** relocates the originals after you choose a destination and click Move. These actions skip existing names. Only successful transfers leave the tray. Normal drag-out still requests a copy.
+
+**Create ZIP** writes an archive into the chosen folder. Select a destination outside the folders being compressed. **Convert to PNG** and **Convert to JPEG** export still images. For a mixed collection, right-click an individual image. Exports leave source files and tray entries intact. Previews depend on local thumbnail support, with file icons as a fallback.
+
+Right-click a single row and choose **Explorer actions and sharing** to open its shell menu. Available commands depend on installed apps and Windows settings.
+
 ## Build from source
 
 Install Rust with the x86_64-pc-windows-gnu target and LLVM-MinGW with its bin folder on PATH. Run build.cmd from the source folder on Windows. The Rust library owns gesture recognition, file entries and scroll position. Rust also draws the Win32 interface and processes input. C++ handles startup, OLE drag and drop, and Explorer shortcuts. Keep the shared folder beside windows.

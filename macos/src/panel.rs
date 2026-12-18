@@ -2,18 +2,18 @@
 // the decisions about the tray in logical points, independent of screen scale.
 use super::{
     geometry::{self, Action},
-    item_count, remove_item,
+    item_count, remove_item, Shelf,
 };
 use std::{cell::Cell, ffi::c_char};
 
 #[no_mangle]
-extern "C" fn trayHeight() -> f64 {
-    geometry::height(item_count() as i32) as f64
+extern "C" fn shelf_height(s: &Shelf) -> f64 {
+    geometry::height(item_count(s) as i32) as f64
 }
 
 #[no_mangle]
-unsafe extern "C" fn tray_counter(top: i32, buffer: *mut c_char, capacity: usize) {
-    let text = geometry::counter(item_count() as i32, top);
+unsafe extern "C" fn tray_counter(s: &Shelf, top: i32, buffer: *mut c_char, capacity: usize) {
+    let text = geometry::counter(item_count(s) as i32, top);
     if text.len() < capacity {
         std::ptr::copy_nonoverlapping(text.as_ptr(), buffer.cast(), text.len());
         *buffer.add(text.len()) = 0;
@@ -21,12 +21,12 @@ unsafe extern "C" fn tray_counter(top: i32, buffer: *mut c_char, capacity: usize
 }
 
 #[no_mangle]
-extern "C" fn tray_press(top: i32, x: f64, y: f64) -> i32 {
-    match geometry::hit(item_count() as i32, top, x, y, true) {
+extern "C" fn tray_press(s: &mut Shelf, top: i32, x: f64, y: f64) -> i32 {
+    match geometry::hit(item_count(s) as i32, top, x, y, true) {
         Action::Close => -3,
         Action::Move => -4,
         Action::Remove(i) => {
-            remove_item(i as usize);
+            remove_item(s, i as usize);
             -5
         }
         Action::Drag(index) => index,
@@ -58,10 +58,10 @@ thread_local! {
  static VISIBILITY:Cell<Visibility>=Cell::default();
 }
 #[no_mangle]
-extern "C" fn hide_empty(active: bool, visible: bool, time: f64) -> bool {
+extern "C" fn hide_empty(s: &Shelf, active: bool, visible: bool, time: f64) -> bool {
     VISIBILITY.with(|state| {
         let mut visibility = state.take();
-        let hide = visibility.hide(active, visible, item_count() > 0, time);
+        let hide = visibility.hide(active, visible, item_count(s) > 0, time);
         state.set(visibility);
         hide
     })

@@ -1,3 +1,9 @@
+# v2.0.0 · Independent trays and Quick Actions
+
+Shake another file to open a separate floating tray. Use Actions for the whole collection or right-click one row. Choose Copy to Folder, Move to Folder, Create ZIP, or export a PNG or JPEG. Ordinary drag-out keeps its copy behavior.
+
+Supported files now show thumbnails. macOS adds Quick Look, Finder, Share and AirDrop. Windows offers the Explorer menu for a single item. Windows desktop interaction still needs hands-on testing.
+
 # v1.1.1 · From Downloads to Project
 
 The new 60 fps walkthrough shows how to open Downloads, shake two selected files into FlickTray, open Project and drag each file into the destination. The macOS and Windows applications are unchanged from v1.1.0.
