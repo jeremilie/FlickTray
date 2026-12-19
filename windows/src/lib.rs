@@ -1,19 +1,33 @@
 #[path = "../../shared/gesture.rs"]
 mod gesture;
 use gesture::Shake;
+#[path = "../../shared/search.rs"]
+mod search;
 use std::cell::RefCell;
 #[derive(Default)]
 struct Tray {
-    files: Vec<Vec<u16>>,
+    files: search::Files<Vec<u16>>,
     top: usize,
     gesture: Shake,
 }
 impl Tray {
     fn add(&mut self, path: &[u16]) {
-        if path.len() > 1 && !self.files.iter().any(|p| p == path) {
-            self.files.push(path.to_vec());
+        if path.len() < 2 {
+            return;
+        }
+        let text = String::from_utf16_lossy(&path[..path.len() - 1]);
+        let name = text
+            .trim_end_matches(['/', '\\'])
+            .rsplit(['/', '\\'])
+            .next()
+            .unwrap_or("");
+        if self.files.add(path.to_vec(), name) {
             self.top = self.files.len().saturating_sub(4);
         }
+    }
+    fn search(&mut self, query: &str) {
+        self.files.search(query);
+        self.top = 0;
     }
     fn scroll(&mut self, by: isize) {
         self.top = self
@@ -48,6 +62,10 @@ extern "C" fn file_at(i: usize) -> *const u16 {
 #[no_mangle]
 extern "C" fn file_count() -> i32 {
     STATE.with_borrow(|s| s.files.len() as i32)
+}
+#[no_mangle]
+extern "C" fn total_count() -> i32 {
+    STATE.with_borrow(|s| s.files.total() as i32)
 }
 #[no_mangle]
 extern "C" fn first_row() -> i32 {
@@ -109,6 +127,15 @@ mod tests {
         scroll_rows(50);
         remove_file(7);
         assert_eq!(first_row(), 5);
+        STATE.with_borrow_mut(|s| s.search("旅行"));
+        assert_eq!(file_count(), 0); // Match the item name, not its parent directory.
+        assert_eq!(total_count(), 9);
+        STATE.with_borrow_mut(|s| s.search("8.PNG"));
+        assert_eq!(file_count(), 1);
+        remove_file(0);
+        assert_eq!(total_count(), 8);
+        STATE.with_borrow_mut(|s| s.search(""));
+        assert_eq!(file_count(), 8);
         dismiss();
         assert_eq!((file_count(), first_row()), (0, 0));
     }

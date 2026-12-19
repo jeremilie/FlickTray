@@ -17,6 +17,8 @@ use windows_sys::{
     },
 };
 extern "C" {
+    fn position_search(visible: bool, scale: f64);
+    fn reset_search();
     fn run_extra();
     fn pick_folder(buffer: *mut u16, capacity: usize, moving: bool) -> bool;
     fn transfer(src: *const u16, dest: *const u16, moving: bool) -> bool;
@@ -50,6 +52,22 @@ extern "C" fn init_ui(window: HWND, icon: HICON, scale: f64, linked: bool) {
     DPI.set(scale);
     LINKED.set(linked);
 }
+fn offset() -> i32 {
+    STATE.with_borrow(|s| if s.files.show_search() { 36 } else { 0 })
+}
+fn filtered() -> bool {
+    STATE.with_borrow(|s| s.files.filtered())
+}
+unsafe fn query_changed(edit: HWND) {
+    let mut buf = vec![0u16; GetWindowTextLengthW(edit) as usize + 1];
+    let n = GetWindowTextW(edit, buf.as_mut_ptr(), buf.len() as i32);
+    STATE.with_borrow_mut(|s| s.search(&String::from_utf16_lossy(&buf[..n as usize])));
+    WHEEL.set(0);
+    PRESS.set(None);
+    if total_count() > 0 {
+        layout(false)
+    }
+}
 fn px(v: i32) -> i32 {
     (v as f64 * DPI.get() + 0.5) as i32
 }
@@ -78,7 +96,7 @@ unsafe extern "C" fn layout(center: bool) {
     GetMonitorInfoW(MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST), &mut monitor);
     let area = monitor.rcWork;
     let width = px(268);
-    let height = px(crate::geometry::height(file_count()));
+    let height = px(crate::geometry::height(file_count()) + offset());
     let x = (pt.x - if center { width / 2 } else { 0 })
         .min(area.right - width)
         .max(area.left);
@@ -98,11 +116,14 @@ unsafe extern "C" fn layout(center: bool) {
         height,
         SWP_NOACTIVATE | SWP_SHOWWINDOW,
     );
+    position_search(offset() > 0, DPI.get());
     redraw();
 }
 #[no_mangle]
 unsafe extern "C" fn closeTray() {
     dismiss();
+    reset_search();
+    position_search(false, DPI.get());
     reset_hover();
     PRESS.set(None);
     WHEEL.set(0);
@@ -117,6 +138,9 @@ unsafe extern "C" fn add(path: *const u16) {
         let mut len = 0;
         while *path.add(len) != 0 {
             len += 1;
+        }
+        if filtered() {
+            reset_search();
         }
         push_file(path, len + 1);
     }
@@ -210,7 +234,9 @@ impl Canvas {
         );
     }
     unsafe fn row(&self, index: i32, y: i32) {
-        let path = STATE.with_borrow(|s| s.files[index as usize].clone());
+        let Some(path) = STATE.with_borrow(|s| s.files.get(index as usize).cloned()) else {
+            return;
+        };
         let display = String::from_utf16_lossy(&path[..path.len() - 1]);
         let (folder, name) = display
             .rsplit_once(['/', '\\'])
@@ -236,12 +262,15 @@ impl Canvas {
     unsafe fn contents(&self) {
         let n = file_count();
         let top = first_row();
-        let h = geometry::height(n);
+        let shift = offset();
+        let h = geometry::height(n) + shift;
         self.rect([0, 0, 268, h], 0, rgb(30, 34, 48));
         let mut shown = false;
         if n > 1 {
             for i in (0..n.min(3)).rev() {
-                let path = STATE.with_borrow(|s| s.files[i as usize].clone());
+                let Some(path) = STATE.with_borrow(|s| s.files.get(i as usize).cloned()) else {
+                    continue;
+                };
                 shown |= thumbnail(
                     self.0,
                     path.as_ptr(),
@@ -267,14 +296,32 @@ impl Canvas {
             SelectObject(self.0, previous);
             DeleteObject(pen);
         }
+        if shift > 0 {
+            self.rect([10, 43, 248, 30], 10, 0xffffff);
+            if filtered() {
+                self.label("×", [228, 43, 28, 30], 18, rgb(34, 47, 75), false, true);
+            }
+        }
         let hover = is_over();
+        if n == 0 && total_count() > 0 && !hover {
+            self.label("No matches", [10, 97, 248, 25], 14, WHITE, true, true);
+            self.label(
+                "Try another name or extension",
+                [10, 122, 248, 22],
+                12,
+                MUTED,
+                false,
+                true,
+            );
+            return;
+        }
         if n == 0 || hover {
             self.rect(
-                [10, 43, 248, h - 54],
+                [10, 43 + shift, 248, h - 54 - shift],
                 12,
                 if hover { BLUE } else { rgb(49, 58, 81) },
             );
-            let mid = 43 + (h - 54) / 2;
+            let mid = 43 + shift + (h - 54 - shift) / 2;
             self.label("↓", [10, mid - 34, 248, 34], 27, WHITE, true, true);
             self.label(
                 if hover {
@@ -291,19 +338,23 @@ impl Canvas {
             return;
         }
         for i in top..n.min(top + 4) {
-            self.row(i, 43 + 44 * (i - top));
+            self.row(i, 43 + shift + 44 * (i - top));
         }
         if n > 4 {
             let thumb = (692 / n).max(24);
-            self.rect([255, 43, 5, 173], 2, rgb(66, 73, 94));
+            self.rect([255, 43 + shift, 5, 173], 2, rgb(66, 73, 94));
             self.rect(
-                [255, 43 + (173 - thumb) * top / (n - 4), 5, thumb],
+                [255, 43 + shift + (173 - thumb) * top / (n - 4), 5, thumb],
                 2,
                 MUTED,
             );
         }
         self.label(
-            &geometry::counter(n, top),
+            &if filtered() {
+                format!("{n} of {} items", total_count())
+            } else {
+                geometry::counter(n, top)
+            },
             [16, h - 43, 120, 34],
             13,
             MUTED,
@@ -312,7 +363,18 @@ impl Canvas {
         );
         if n > 1 {
             self.rect([137, h - 41, 119, 30], 15, BLUE);
-            self.label("Drag all ↗", [137, h - 41, 119, 30], 14, WHITE, true, true);
+            self.label(
+                if filtered() {
+                    "Drag results ↗"
+                } else {
+                    "Drag all ↗"
+                },
+                [137, h - 41, 119, 30],
+                14,
+                WHITE,
+                true,
+                true,
+            );
         }
     }
 }
@@ -363,7 +425,7 @@ unsafe fn tick() {
         p.x as f64 / DPI.get(),
         p.y as f64 / DPI.get(),
     ) {
-        if file_count() == 0 {
+        if total_count() == 0 {
             layout(true)
         } else {
             std::thread::spawn(|| {
@@ -372,7 +434,7 @@ unsafe fn tick() {
             });
         }
     }
-    if down || file_count() > 0 || IsWindowVisible(WINDOW.get()) == 0 {
+    if down || total_count() > 0 || IsWindowVisible(WINDOW.get()) == 0 {
         RELEASE.set(None)
     } else if let Some(start) = RELEASE.get() {
         if now - start > 350 {
@@ -453,8 +515,8 @@ unsafe fn actions_menu(hwnd: HWND, row: Option<usize>) {
         path::PathBuf,
     };
     let paths: Vec<_> = STATE.with_borrow(|tray| {
-        tray.files
-            .iter()
+        (0..tray.files.len())
+            .filter_map(|i| tray.files.get(i))
             .enumerate()
             .filter(|(i, _)| row.is_none() || row == Some(*i))
             .map(|(_, path)| path.clone())
@@ -470,7 +532,11 @@ unsafe fn actions_menu(hwnd: HWND, row: Option<usize>) {
         MF_GRAYED,
         0,
         if row.is_none() {
-            w!("Whole tray")
+            if filtered() {
+                w!("Search results")
+            } else {
+                w!("Whole tray")
+            }
         } else {
             w!("Selected item")
         },
@@ -524,7 +590,8 @@ unsafe fn actions_menu(hwnd: HWND, row: Option<usize>) {
                 }
                 if transfer(path.as_ptr(), folder.as_ptr(), cmd == 2) {
                     STATE.with_borrow_mut(|s| {
-                        if let Some(i) = s.files.iter().position(|f| f == path) {
+                        if let Some(i) = (0..s.files.len()).find(|&i| s.files.get(i) == Some(path))
+                        {
                             s.remove(i);
                         }
                     });
@@ -532,7 +599,7 @@ unsafe fn actions_menu(hwnd: HWND, row: Option<usize>) {
                     errors.push(format!("{} was skipped.", src.display()));
                 }
             }
-            if file_count() == 0 {
+            if total_count() == 0 {
                 closeTray()
             } else {
                 layout(false)
@@ -568,6 +635,13 @@ unsafe fn press(hwnd: HWND, l: LPARAM) {
         actions_menu(hwnd, None);
         return;
     }
+    if y >= 43. && y < 43. + offset() as f64 {
+        if x >= 228. {
+            reset_search();
+        }
+        return;
+    }
+    let y = if y >= 43. { y - offset() as f64 } else { y };
     use geometry::Action;
     match geometry::hit(file_count(), first_row(), x, y, false) {
         Action::Close => closeTray(),
@@ -576,7 +650,7 @@ unsafe fn press(hwnd: HWND, l: LPARAM) {
         }
         Action::Remove(i) => {
             remove_file(i as usize);
-            if file_count() > 0 {
+            if total_count() > 0 {
                 layout(false)
             } else {
                 closeTray()
@@ -596,6 +670,9 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LR
         return 0;
     }
     match msg {
+        WM_COMMAND if (w & 65535) == 801 && (w >> 16) == 0x300 && l != 0 => {
+            query_changed(l as HWND);
+        }
         WM_TIMER => tick(),
         WM_ERASEBKGND => return 1,
         WM_PAINT => paint(hwnd),
@@ -616,7 +693,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LR
                 return 0;
             }
             add(path);
-            if file_count() > 0 {
+            if total_count() > 0 {
                 layout(true)
             }
             return 1;
@@ -636,6 +713,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LR
         WM_LBUTTONDOWN if !BUSY.get() => press(hwnd, l),
         WM_RBUTTONUP => {
             let y = ((l >> 16) as i16 as f64 / DPI.get()) as i32;
+            let y = y - offset();
             let row = if y >= 43 && y < 43 + 44 * file_count().min(4) {
                 Some((first_row() + (y - 43) / 44) as usize)
             } else {
@@ -661,7 +739,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LR
         }
         WM_CLOSE => closeTray(),
         id if id == WM_APP + 1 => match l as u32 {
-            WM_LBUTTONUP if file_count() > 0 => layout(true),
+            WM_LBUTTONUP if total_count() > 0 => layout(true),
             WM_LBUTTONUP | WM_RBUTTONUP => menu(hwnd),
             _ => {}
         },

@@ -8,12 +8,16 @@ use std::{cell::Cell, ffi::c_char};
 
 #[no_mangle]
 extern "C" fn shelf_height(s: &Shelf) -> f64 {
-    geometry::height(item_count(s) as i32) as f64
+    geometry::height(item_count(s) as i32) as f64 + if s.0.show_search() { 36. } else { 0. }
 }
 
 #[no_mangle]
 unsafe extern "C" fn tray_counter(s: &Shelf, top: i32, buffer: *mut c_char, capacity: usize) {
-    let text = geometry::counter(item_count(s) as i32, top);
+    let text = if s.0.filtered() {
+        format!("{} of {} items", s.0.len(), s.0.total())
+    } else {
+        geometry::counter(item_count(s) as i32, top)
+    };
     if text.len() < capacity {
         std::ptr::copy_nonoverlapping(text.as_ptr(), buffer.cast(), text.len());
         *buffer.add(text.len()) = 0;
@@ -61,7 +65,7 @@ thread_local! {
 extern "C" fn hide_empty(s: &Shelf, active: bool, visible: bool, time: f64) -> bool {
     VISIBILITY.with(|state| {
         let mut visibility = state.take();
-        let hide = visibility.hide(active, visible, item_count(s) > 0, time);
+        let hide = visibility.hide(active, visible, s.0.total() > 0, time);
         state.set(visibility);
         hide
     })

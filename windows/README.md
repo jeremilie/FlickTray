@@ -13,11 +13,15 @@ The tray holds paths in memory. Moving or renaming an original may invalidate th
 
 Right-click the notification icon to pause detection, manage the Send to shortcut or quit. To remove FlickTray, remove the shortcut from this menu, quit and delete the extracted folder. The preference for the shortcut is stored under HKCU\Software\FlickTray.
 
+## Search a tray
+
+When a tray has five or more items, type part of a file or folder name, or an extension like `.pdf`, in **Search files and folders**. Results update as you type and ignore capitalization. Each tray has its own search. **Actions** and **Drag results** apply only to matches. Clear the search field to see the full tray again.
+
 ## Quick Actions and multiple trays
 
 Shake another file while a tray contains items to open a separate tray. To add to the current collection, drop directly onto it. Drag the header to move a tray. Closing one clears only that tray. No tray history is saved.
 
-Click **Actions** in the header for the whole tray or right-click one row. **Copy to Folder** leaves originals in place. **Move to Folder** relocates the originals after you choose a destination and click Move. These actions skip existing names. Only successful transfers leave the tray. Normal drag-out still requests a copy.
+Click **Actions** in the header for all matching items or right-click one row. **Copy to Folder** leaves originals in place. **Move to Folder** relocates the originals after you choose a destination and click Move. These actions skip existing names. Only successful transfers leave the tray. Normal drag-out still requests a copy.
 
 **Create ZIP** writes an archive into the chosen folder. Select a destination outside the folders being compressed. **Convert to PNG** and **Convert to JPEG** export still images. For a mixed collection, right-click an individual image. Exports leave source files and tray entries intact. Previews depend on local thumbnail support, with file icons as a fallback.
 

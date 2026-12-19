@@ -6,6 +6,9 @@ extern void free_shelf(void *);
 extern bool export_files(const char **,size_t,const char *,int,char *,size_t);
 extern bool shake(bool,double,double,double);
 extern bool add_path(void *,const char *);
+extern size_t total_count(void *);
+extern bool searchable(void *);
+extern void search_items(void *,const char *);
 extern size_t item_count(void *);
 extern const char *item_path(void *,size_t);
 extern void remove_item(void *,size_t);
@@ -112,7 +115,13 @@ static BOOL checkTransfers(void){
     return ok;
 }
 
-@interface Tray : NSView<NSDraggingSource,NSDraggingDestination>
+@interface TrayPanel : NSPanel
+@end
+@implementation TrayPanel
+-(BOOL)canBecomeKeyWindow{return YES;}
+@end
+@interface Tray : NSView<NSDraggingSource,NSDraggingDestination,NSSearchFieldDelegate>
+@property NSSearchField *search;
 @property BOOL hovering, sending, busy;
 @property void *shelf;
 @property NSSharingServicePicker *picker;
@@ -128,6 +137,12 @@ static BOOL checkTransfers(void){
 @end
 
 @implementation Tray
+-(CGFloat)offset{return searchable(_shelf)?36:0;}
+-(void)controlTextDidChange:(NSNotification *)note{
+    search_items(_shelf,_search.stringValue.UTF8String);
+    _top=0;_scroll=0;_selected=-1;
+    [self refresh];
+}
 -(void)dealloc{free_shelf(_shelf);}
 
 -(void)dismiss{
@@ -141,10 +156,13 @@ static BOOL checkTransfers(void){
 -(BOOL)isFlipped{return YES;}
 -(BOOL)acceptsFirstMouse:(NSEvent *)e{return YES;}
 -(void)refresh{
-    if(!item_count(_shelf)){
+    if(!total_count(_shelf)){
+        _search.stringValue=@"";
         _hovering=NO;
         [self.window orderOut:nil];
     }
+    _search.hidden=!searchable(_shelf);
+    _search.enabled=!_busy;
     NSWindow *window=self.window;
     if(window && NSHeight(window.frame)!=shelf_height(_shelf)){
         NSRect frame=window.frame;
@@ -157,7 +175,7 @@ static BOOL checkTransfers(void){
     self.needsDisplay=YES;
     [self removeAllToolTips];
     for(NSInteger i=_top;i<MIN((NSInteger)item_count(_shelf),_top+rows);i++)
-        [self addToolTipRect:NSMakeRect(12,43+44*(i-_top),218,42) owner:self userData:(void *)(intptr_t)i];
+        [self addToolTipRect:NSMakeRect(12,43+self.offset+44*(i-_top),218,42) owner:self userData:(void *)(intptr_t)i];
 }
 -(NSString *)view:(NSView *)v stringForToolTip:(NSToolTipTag)tag point:(NSPoint)p userData:(void *)data{
     return pathAt(_shelf,(intptr_t)data);
@@ -189,8 +207,13 @@ static BOOL checkTransfers(void){
     label(@"FlickTray",NSMakeRect(42,12,112,22),15,NSFontWeightSemibold,ink,NO);
     if(n)drawActions(_busy,ink);
     label(@"×",NSMakeRect(228,7,30,30),22,NSFontWeightRegular,ink,YES);
+    if(!n && total_count(_shelf) && !_hovering){
+        label(@"No matches",NSMakeRect(10,101,248,22),14,NSFontWeightMedium,ink,YES);
+        label(@"Try another name or extension",NSMakeRect(10,125,248,22),12,NSFontWeightRegular,muted,YES);
+        return;
+    }
     if(!n || _hovering){
-        NSRect target=NSMakeRect(11,43,trayWidth-22,h-54);
+        NSRect target=NSMakeRect(11,43+self.offset,trayWidth-22,h-54-self.offset);
         box(target,13,[NSColor.controlAccentColor colorWithAlphaComponent:_hovering?0.17:0.05]);
         NSBezierPath *line=[NSBezierPath bezierPathWithRoundedRect:NSInsetRect(target,1,1) xRadius:13 yRadius:13];
         CGFloat dash[]={5,4}; if(!_hovering)[line setLineDash:dash count:2 phase:0];
@@ -201,7 +224,7 @@ static BOOL checkTransfers(void){
         return;
     }
     for(NSInteger i=_top;i<MIN(n,_top+rows);i++){
-        CGFloat y=43+44*(i-_top);
+        CGFloat y=43+self.offset+44*(i-_top);
         NSString *p=pathAt(_shelf,i);
         box(NSMakeRect(10,y,n>rows?239:248,41),9,[NSColor.labelColor colorWithAlphaComponent:0.07]);
         icon([self imageFor:p],NSMakeRect(16,y+5,31,31));
@@ -212,8 +235,8 @@ static BOOL checkTransfers(void){
     if(n>rows){
         // Keep the indicator visible even when the user isn't scrolling.
         Scrollbar bar=tray_scrollbar((int)n,(int)_top);
-        box(NSMakeRect(257,43,5,173),2.5,[ink colorWithAlphaComponent:0.12]);
-        box(NSMakeRect(257,bar.y,5,bar.length),2.5,[ink colorWithAlphaComponent:0.55]);
+        box(NSMakeRect(257,43+self.offset,5,173),2.5,[ink colorWithAlphaComponent:0.12]);
+        box(NSMakeRect(257,bar.y+self.offset,5,bar.length),2.5,[ink colorWithAlphaComponent:0.55]);
     }
     char buffer[80]={0};
     tray_counter(_shelf,(int)_top,buffer,sizeof(buffer));
@@ -221,7 +244,7 @@ static BOOL checkTransfers(void){
     label(count,NSMakeRect(16,h-33,116,22),13,NSFontWeightMedium,muted,NO);
     if(n>1){
         box(NSMakeRect(137,h-41,119,30),15,accent());
-        label(@"Drag all ↗",NSMakeRect(137,h-35,119,22),14,NSFontWeightSemibold,NSColor.whiteColor,YES);
+        label(_search.stringValue.length?@"Drag results ↗":@"Drag all ↗",NSMakeRect(137,h-35,119,22),14,NSFontWeightSemibold,NSColor.whiteColor,YES);
     }
 }
 -(void)scrollWheel:(NSEvent *)e{
@@ -235,7 +258,7 @@ static BOOL checkTransfers(void){
         if(row<0||i==row)[urls addObject:[NSURL fileURLWithPath:pathAt(_shelf,i)]];
     if(!urls.count)return;
     NSMenu *menu=[NSMenu new];
-    NSMenuItem *heading=[menu addItemWithTitle:row<0?@"Whole tray":[urls.firstObject lastPathComponent] action:nil keyEquivalent:@""];
+    NSMenuItem *heading=[menu addItemWithTitle:row<0?(_search.stringValue.length?@"Search results":@"Whole tray"):[urls.firstObject lastPathComponent] action:nil keyEquivalent:@""];
     heading.enabled=NO;
     NSInteger tag=0;
     for(NSString *name in @[@"Copy to Folder…",@"Move to Folder…",@"Create ZIP…",@"Convert to PNG…",@"Convert to JPEG…",@"Share…",@"AirDrop…",@"Quick Look",@"Show in Finder"]){
@@ -247,7 +270,9 @@ static BOOL checkTransfers(void){
 }
 -(void)rightMouseDown:(NSEvent *)event{
     NSPoint p=[self convertPoint:event.locationInWindow fromView:nil];
+    p.y-=self.offset;
     NSInteger row=p.y>=43&&p.y<43+44*MIN(rows,item_count(_shelf))?_top+(NSInteger)(p.y-43)/44:-1;
+    p.y+=self.offset;
     [self actionsAt:p row:row];
 }
 -(void)report:(NSString *)message{
@@ -276,8 +301,8 @@ static BOOL checkTransfers(void){
     panel.canChooseDirectories=YES;panel.canChooseFiles=NO;panel.canCreateDirectories=YES;
     panel.prompt=action==1?@"Move":action==0?@"Copy":@"Save";
     panel.message=action==1?@"Move originals to this folder. Existing files will be skipped.":@"Choose a destination folder.";
-    [NSApp activate];_busy=YES;self.needsDisplay=YES;
-    if([panel runModal]!=NSModalResponseOK){_busy=NO;self.needsDisplay=YES;return;}
+    [NSApp activate];_busy=YES;_search.enabled=NO;self.needsDisplay=YES;
+    if([panel runModal]!=NSModalResponseOK){_busy=NO;_search.enabled=YES;self.needsDisplay=YES;return;}
     NSURL *folder=panel.URL;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^{
         NSMutableSet *done=[NSMutableSet set];
@@ -309,7 +334,8 @@ static BOOL checkTransfers(void){
     if(_down.y<43&&_down.x>=137&&_down.x<225&&item_count(_shelf)){
         [self actionsAt:_down row:-1];return;
     }
-    int action=tray_press(_shelf,(int)_top,_down.x,_down.y);
+    if(_down.y>=43&&_down.y<43+self.offset)return;
+    int action=tray_press(_shelf,(int)_top,_down.x,_down.y>=43?_down.y-self.offset:_down.y);
     switch(action){
         case -3: [self dismiss];break;
         case -4: [self.window performWindowDragWithEvent:e];break;
@@ -362,6 +388,7 @@ static BOOL checkTransfers(void){
 }
 -(BOOL)receive:(NSPasteboard *)pb{
     NSArray *urls=files(pb);
+    if(urls.count){_search.stringValue=@"";search_items(_shelf,"");}
     for(NSURL *url in urls)add_path(_shelf,url.fileSystemRepresentation);
     _top=(NSInteger)item_count(_shelf)-rows;[self refresh];return urls.count>0;
 }
@@ -381,12 +408,13 @@ static BOOL checkTransfers(void){
 @end
 @implementation Controller
 -(void)spawn{
-    for(Tray *view in _trays)if(!item_count(view.shelf)&&!view.busy){
+    for(Tray *view in _trays)if(!total_count(view.shelf)&&!view.busy){
         _tray=view;_panel=(NSPanel *)view.window;return;
     }
     _tray=[Tray new];_tray.shelf=new_shelf();
 
-    _panel=[[NSPanel alloc]initWithContentRect:NSMakeRect(0,0,trayWidth,shelf_height(_tray.shelf)) styleMask:NSWindowStyleMaskBorderless|NSWindowStyleMaskNonactivatingPanel backing:NSBackingStoreBuffered defer:NO];
+    _panel=[[TrayPanel alloc]initWithContentRect:NSMakeRect(0,0,trayWidth,shelf_height(_tray.shelf)) styleMask:NSWindowStyleMaskBorderless|NSWindowStyleMaskNonactivatingPanel backing:NSBackingStoreBuffered defer:NO];
+    _panel.becomesKeyOnlyIfNeeded=YES;
     _panel.opaque=NO;_panel.backgroundColor=NSColor.clearColor;_panel.hasShadow=YES;
     _panel.level=NSFloatingWindowLevel;_panel.hidesOnDeactivate=NO;
     _panel.collectionBehavior=NSWindowCollectionBehaviorCanJoinAllSpaces|NSWindowCollectionBehaviorFullScreenAuxiliary;
@@ -396,6 +424,12 @@ static BOOL checkTransfers(void){
     glass.cornerRadius=22;
     _tray.frame=glass.bounds;
     _tray.autoresizingMask=NSViewWidthSizable|NSViewHeightSizable;
+    _tray.search=[[NSSearchField alloc]initWithFrame:NSMakeRect(11,43,246,28)];
+    _tray.search.placeholderString=@"Search files and folders";
+    _tray.search.sendsSearchStringImmediately=YES;
+    _tray.search.delegate=_tray;
+    _tray.search.hidden=YES;
+    [_tray addSubview:_tray.search];
     glass.contentView=_tray;
     _panel.contentView=glass;
     [_tray registerForDraggedTypes:@[NSPasteboardTypeFileURL,@"NSFilenamesPboardType"]];
@@ -454,6 +488,19 @@ static BOOL checkTransfers(void){
         [_tray refresh];
         [_tray dismiss];
         ok &= !item_count(_tray.shelf) && !_panel.visible && _tray.top==0 && _tray.scroll==0;
+        for(int i=0;i<8;i++)add_path(_tray.shelf,[[NSString stringWithFormat:@"/tmp/Note-%d.pdf",i] UTF8String]);
+        [self presentTray];
+        ok &= !_tray.search.hidden && NSHeight(_panel.frame)==304;
+        [_panel makeKeyWindow];[_panel makeFirstResponder:_tray.search];
+        ok &= _tray.search.currentEditor!=nil;
+        _tray.search.stringValue=@"NOTE-4";[_tray controlTextDidChange:nil];
+        ok &= item_count(_tray.shelf)==1 && [pathAt(_tray.shelf,0) hasSuffix:@"Note-4.pdf"];
+        _tray.search.stringValue=@"absent";[_tray controlTextDidChange:nil];
+        [self updateVisibility:NO time:12];[self updateVisibility:NO time:13];
+        ok &= _panel.visible && item_count(_tray.shelf)==0 && total_count(_tray.shelf)==8;
+        _tray.search.stringValue=@"";[_tray controlTextDidChange:nil];
+        ok &= item_count(_tray.shelf)==8;
+        [_tray dismiss];
         ok &= checkTransfers();
         NSLog(@"Tray integration %@",ok?@"PASS":@"FAIL");exit(ok?0:1);
     }
@@ -483,12 +530,12 @@ static BOOL checkTransfers(void){
 }
 -(BOOL)validateMenuItem:(NSMenuItem *)item{
     if(item.action!=@selector(show:))return YES;
-    for(Tray *view in _trays)if(item_count(view.shelf))return YES;
+    for(Tray *view in _trays)if(total_count(view.shelf))return YES;
     return NO;
 }
 -(void)show:(id)sender{
-    for(Tray *view in _trays)if(item_count(view.shelf))[view.window orderFrontRegardless];
-    if(item_count(_tray.shelf))[self presentTray];
+    for(Tray *view in _trays)if(total_count(view.shelf))[view.window orderFrontRegardless];
+    if(total_count(_tray.shelf))[self presentTray];
 }
 -(void)presentTray{
     NSPoint p=NSEvent.mouseLocation;
@@ -497,7 +544,7 @@ static BOOL checkTransfers(void){
     NSRect f=NSInsetRect(screen.visibleFrame,8,8);
     [_panel setFrameOrigin:NSMakePoint(MAX(NSMinX(f),MIN(NSMaxX(f)-trayWidth,p.x-trayWidth/2)),
                                      MAX(NSMinY(f),MIN(NSMaxY(f)-shelf_height(_tray.shelf),p.y-shelf_height(_tray.shelf)/2+16)))];
-    if(item_count(_tray.shelf))[_tray refresh];
+    if(total_count(_tray.shelf))[_tray refresh];
     [_panel orderFrontRegardless];
 }
 -(void)pause:(NSMenuItem *)item{_paused=!_paused;item.state=_paused?NSControlStateValueOn:NSControlStateValueOff;}

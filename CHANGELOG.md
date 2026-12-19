@@ -1,3 +1,7 @@
+# v2.1.0 · Search files and folders
+
+When a tray has five or more items, type part of a file or folder name, or an extension like `.pdf`, in **Search files and folders**. Results update as you type and ignore capitalization. Each tray has its own search. **Actions** and **Drag results** apply only to matches. Clear the search field to see the full tray again.
+
 # v2.0.1 · Actions button alignment
 
 The dropdown arrow now sits level with the Actions label on macOS and Windows.

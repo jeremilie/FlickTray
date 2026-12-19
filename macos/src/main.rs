@@ -6,21 +6,31 @@ use std::{
 #[path = "../../shared/gesture.rs"]
 mod gesture;
 use gesture::Shake;
+#[path = "../../shared/search.rs"]
+mod search;
 #[derive(Default)]
-struct Shelf(Vec<CString>);
+struct Shelf(search::Files<CString>);
 impl Shelf {
     fn add(&mut self, path: &CStr) -> bool {
-        if path.to_bytes().first() != Some(&b'/') || self.0.iter().any(|p| p.as_c_str() == path) {
-            return false;
-        }
-        self.0.push(path.into());
-        true
+        let raw = path.to_string_lossy();
+        let name = raw.trim_end_matches('/').rsplit('/').next().unwrap_or("");
+        raw.starts_with('/') && self.0.add(path.into(), name)
     }
-    fn remove(&mut self, index: usize) {
-        if index < self.0.len() {
-            self.0.remove(index);
-        }
+    fn remove(&mut self, i: usize) {
+        self.0.remove(i)
     }
+}
+#[no_mangle]
+extern "C" fn total_count(s: &Shelf) -> usize {
+    s.0.total()
+}
+#[no_mangle]
+extern "C" fn searchable(s: &Shelf) -> bool {
+    s.0.show_search()
+}
+#[no_mangle]
+unsafe extern "C" fn search_items(s: &mut Shelf, q: *const c_char) {
+    s.0.search(&CStr::from_ptr(q).to_string_lossy());
 }
 // All callbacks run on the AppKit main thread. Returned paths are borrowed until removal.
 thread_local! {
@@ -58,7 +68,7 @@ extern "C" fn remove_item(s: &mut Shelf, i: usize) {
 }
 #[no_mangle]
 extern "C" fn clear_items(s: &mut Shelf) {
-    s.0.clear()
+    *s = Shelf::default()
 }
 
 #[no_mangle]
@@ -127,7 +137,7 @@ mod tests {
         assert!(s.add(c"/b"));
         assert!(!s.add(c"/a"));
         s.remove(0);
-        assert_eq!(s.0[0].as_c_str(), c"/b");
+        assert_eq!(s.0.get(0).unwrap().as_c_str(), c"/b");
     }
 }
 #[path = "../../shared/actions.rs"]

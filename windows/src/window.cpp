@@ -13,7 +13,7 @@ extern "C" {
 bool gesture(bool, double, double, double);
 void push_file(const wchar_t *, size_t);
 const wchar_t *file_at(size_t);
-int file_count(), first_row();
+int file_count(), first_row(), total_count();
 void scroll_rows(int), remove_file(size_t), dismiss();
 }
 constexpr wchar_t cls[] = L"FlickTray.Window.1";
@@ -31,6 +31,37 @@ bool is_dragging(){return dragging;}
 bool is_over(){return over;}
 void reset_hover(){over=false;}
 void restore_icon(){Shell_NotifyIconW(NIM_ADD,&notify);}
+}
+// A native edit control provides text selection, paste, and IME input.
+thread_local HWND edit=nullptr;
+thread_local HFONT editFont=nullptr;
+thread_local WNDPROC originalEdit=nullptr;
+thread_local int fontHeight=0;
+LRESULT CALLBACK searchProc(HWND h,UINT msg,WPARAM w,LPARAM l){
+  if(msg==WM_KEYDOWN && w==VK_ESCAPE){SetWindowTextW(h,L"");return 0;}
+  if(msg==WM_MOUSEWHEEL)return SendMessageW(win,msg,w,l);
+  if(msg==WM_NCDESTROY){DeleteObject(editFont);editFont=nullptr;edit=nullptr;}
+  return CallWindowProcW(originalEdit,h,msg,w,l);
+}
+extern "C" void position_search(bool visible,double scale){
+  if(!visible){if(edit)ShowWindow(edit,SW_HIDE);return;}
+  auto px=[scale](int v){return int(v*scale+.5);};
+  if(!edit){
+    edit=CreateWindowExW(0,L"EDIT",L"",WS_CHILD|ES_LEFT|ES_AUTOHSCROLL|WS_TABSTOP,0,0,0,0,win,(HMENU)801,GetModuleHandleW(nullptr),nullptr);
+    originalEdit=(WNDPROC)SetWindowLongPtrW(edit,GWLP_WNDPROC,(LONG_PTR)searchProc);
+    SendMessageW(edit,0x1501,TRUE,(LPARAM)L"Search files and folders");
+  }
+  if(fontHeight!=px(14)){
+    fontHeight=px(14);
+    HFONT font=CreateFontW(-fontHeight,0,0,0,400,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");
+    SendMessageW(edit,WM_SETFONT,(WPARAM)font,TRUE);
+    if(editFont)DeleteObject(editFont);
+    editFont=font;
+  }
+  SetWindowPos(edit,nullptr,px(20),px(49),px(207),px(19),SWP_NOZORDER|SWP_NOACTIVATE|SWP_SHOWWINDOW);
+}
+extern "C" void reset_search(){
+  if(edit&&GetWindowTextLengthW(edit))SetWindowTextW(edit,L"");
 }
 struct DropTarget : IDropTarget {
   HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id, void **p) override {
@@ -76,11 +107,11 @@ struct DropTarget : IDropTarget {
           add(buf.data());
       }
       ReleaseStgMedium(&st);
-      if (file_count())
+      if (total_count())
         *effect = DROPEFFECT_COPY;
     }
     DragLeave();
-    if (file_count())
+    if (total_count())
       layout();
     return S_OK;
   }
@@ -116,7 +147,7 @@ extern "C" void dragOut(int index) {
         for (int i = file_count() - 1; i >= 0; i--)
           if (find(paths.begin(), paths.end(), file_at(i)) != paths.end())
             remove_file(i);
-        if (file_count())
+        if (total_count())
           layout();
         else
           closeTray();
@@ -157,7 +188,7 @@ extern "C" void run_extra(){
  if(FAILED(OleInitialize(nullptr)))return;
  HINSTANCE app=GetModuleHandleW(nullptr);
  win=CreateWindowExW(WS_EX_TOOLWINDOW|WS_EX_TOPMOST|WS_EX_LAYERED,extraClass,
-  L"FlickTray",WS_POPUP,0,0,268,148,nullptr,nullptr,app,nullptr);
+  L"FlickTray",WS_POPUP|WS_CLIPCHILDREN,0,0,268,148,nullptr,nullptr,app,nullptr);
  if(win&&SUCCEEDED(RegisterDragDrop(win,&target))){
   init_ui(win,LoadIconW(app,MAKEINTRESOURCEW(1)),GetDpiForWindow(win)/96.,false);
   SetLayeredWindowAttributes(win,0,235,LWA_ALPHA);
@@ -260,7 +291,7 @@ int WINAPI wWinMain(HINSTANCE app, HINSTANCE, PWSTR, int) {
   RegisterClassW(&wc);
   wc.lpszClassName=extraClass;RegisterClassW(&wc);
   win = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_LAYERED, cls,
-                        L"FlickTray", WS_POPUP, 0, 0, 268, 148, nullptr,
+                        L"FlickTray", WS_POPUP|WS_CLIPCHILDREN, 0, 0, 268, 148, nullptr,
                         nullptr, app, nullptr);
   if (!win || FAILED(RegisterDragDrop(win, &target))) {
     MessageBoxW(nullptr, L"Could not start file drops.", L"FlickTray",
@@ -285,7 +316,7 @@ int WINAPI wWinMain(HINSTANCE app, HINSTANCE, PWSTR, int) {
   for (int i = 1; i < argc; i++)
     add(args[i]);
   LocalFree(args);
-  if (file_count())
+  if (total_count())
     layout(true);
   SetTimer(win, 1, 16, nullptr);
   MSG msg;
