@@ -258,7 +258,14 @@ impl Canvas {
         self.label("×", [227, 0, 33, 42], 22, MUTED, false, true);
         if n > 0 {
             self.rect([139, 8, 83, 27], 13, rgb(58, 76, 117));
-            self.label("Actions ⌄", [139, 8, 83, 27], 13, WHITE, true, true);
+            self.label("Actions", [139, 8, 69, 27], 13, WHITE, true, true);
+            let pen = CreatePen(PS_SOLID, px(2), WHITE);
+            let previous = SelectObject(self.0, pen);
+            let points =
+                [(202, 20), (206, 24), (210, 20)].map(|(x, y)| POINT { x: px(x), y: px(y) });
+            Polyline(self.0, points.as_ptr(), points.len() as i32);
+            SelectObject(self.0, previous);
+            DeleteObject(pen);
         }
         let hover = is_over();
         if n == 0 || hover {

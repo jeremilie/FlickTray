@@ -39,6 +39,28 @@ static void icon(NSImage *image, NSRect r) {
     [image drawInRect:r fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1 respectFlipped:YES hints:nil];
 }
 static NSColor *accent(void){return [NSColor colorWithSRGBRed:0.20 green:0.32 blue:0.86 alpha:1];}
+static void drawActions(BOOL busy, NSColor *ink) {
+    NSRect pill=NSMakeRect(139,8,83,27);
+    box(pill,NSHeight(pill)/2,[accent() colorWithAlphaComponent:0.13]);
+    NSString *title=busy?@"Working…":@"Actions";
+    NSDictionary *attrs=@{NSFontAttributeName:[NSFont systemFontOfSize:13 weight:NSFontWeightMedium],
+                          NSForegroundColorAttributeName:ink};
+    NSSize size=[title sizeWithAttributes:attrs];
+    CGFloat arrow=8, gap=6, mid=NSMidY(pill);
+    CGFloat left=NSMidX(pill)-(size.width+(busy?0:gap+arrow))/2;
+    [title drawAtPoint:NSMakePoint(left,mid-size.height/2) withAttributes:attrs];
+    if(busy)return;
+    // Align the chevron to the pill center independently of font metrics.
+    CGFloat x=left+size.width+gap;
+    NSBezierPath *path=[NSBezierPath bezierPath];
+    [path moveToPoint:NSMakePoint(x,mid-1.75)];
+    [path lineToPoint:NSMakePoint(x+arrow/2,mid+2.25)];
+    [path lineToPoint:NSMakePoint(x+arrow,mid-1.75)];
+    path.lineWidth=1.5;
+    path.lineCapStyle=NSLineCapStyleRound;
+    path.lineJoinStyle=NSLineJoinStyleRound;
+    [ink setStroke];[path stroke];
+}
 static const NSInteger rows=4;
 static const CGFloat trayWidth=268;
 typedef struct {double y,length;} Scrollbar;
@@ -165,10 +187,7 @@ static BOOL checkTransfers(void){
         }
     }else icon([NSImage imageWithSystemSymbolName:@"tray.and.arrow.down.fill" accessibilityDescription:nil],NSMakeRect(16,13,19,18));
     label(@"FlickTray",NSMakeRect(42,12,112,22),15,NSFontWeightSemibold,ink,NO);
-    if(n){
-        box(NSMakeRect(139,8,83,27),13,[accent() colorWithAlphaComponent:0.13]);
-        label(_busy?@"Working…":@"Actions ⌄",NSMakeRect(139,13,83,20),13,NSFontWeightMedium,ink,YES);
-    }
+    if(n)drawActions(_busy,ink);
     label(@"×",NSMakeRect(228,7,30,30),22,NSFontWeightRegular,ink,YES);
     if(!n || _hovering){
         NSRect target=NSMakeRect(11,43,trayWidth-22,h-54);

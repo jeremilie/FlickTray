@@ -1,3 +1,7 @@
+# v2.0.1 · Actions button alignment
+
+The dropdown arrow now sits level with the Actions label on macOS and Windows.
+
 # v2.0.0 · Independent trays and Quick Actions
 
 Shake another file to open a separate floating tray. Use Actions for the whole collection or right-click one row. Choose Copy to Folder, Move to Folder, Create ZIP, or export a PNG or JPEG. Ordinary drag-out keeps its copy behavior.
